@@ -33,7 +33,7 @@ function App({ initial }: { initial: GlowState }) {
     set({ style: ids[at < 0 ? (dir > 0 ? 0 : ids.length - 1) : (at + dir + ids.length) % ids.length] });
   };
 
-  useEffect(() => glow.onState(setState), []);
+  useEffect(() => { glow.onState(setState); }, []);
   useEffect(() => {
     const scene = new SCENE.Scene();
     return animate((at) => drawPreview(preview.current!, scene, latest.current, at));
