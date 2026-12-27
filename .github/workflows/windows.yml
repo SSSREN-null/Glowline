@@ -1,7 +1,7 @@
 name: Windows build
 on:
   push:
-    branches: [electron-v26]
+    branches: [electron-v26, electron-v26-react]
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
+      - run: npm run typecheck
       - name: Check the PowerShell helpers
         shell: powershell
         run: |
@@ -33,12 +34,20 @@ jobs:
       - name: Start the packaged app once
         shell: powershell
         run: |
+          $env:GLOW_SHOT = "$PWD\menu.png"
           $p = Start-Process dist/win-unpacked/Glowline.exe -ArgumentList '--smoke-test' -PassThru -RedirectStandardOutput app.txt -RedirectStandardError app.err
           $done = $p.WaitForExit(40000)
           if (-not $done) { Stop-Process $p; Start-Sleep -Seconds 2 }
           Get-Content app.txt, app.err
           if (-not $done) { throw 'Glowline did not exit' }
           if (-not (Select-String -Path app.txt -Pattern 'started with 37 styles' -Quiet)) { throw 'Glowline did not start' }
+          if (-not (Select-String -Path app.txt -Pattern 'menu cards 37' -Quiet)) { throw 'The settings window did not render' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-window
+          path: menu.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: Glowline-v26-windows

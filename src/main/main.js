@@ -172,6 +172,7 @@ function showMenu() {
     icon: iconPath(), autoHideMenuBar: true, show: false, webPreferences,
   });
   menu.setMenu(null);
+  menu.webContents.on('console-message', (e) => trace(`menu console: ${e.message}`));
   menu.loadFile(page('menu.html'));
   menu.once('ready-to-show', () => { menu.show(); broadcast(); });
   menu.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -263,6 +264,17 @@ ipcMain.on('profile', () => {
 });
 ipcMain.handle('lrc', (_e, text) => typeof text === 'string' && text.length < 2_000_000 && player.loadLocal(text));
 
+/** Smoke test: reports what the settings window rendered and saves a screenshot of it. */
+async function inspectMenu() {
+  try {
+    const cards = await menu.webContents.executeJavaScript("document.querySelectorAll('.card').length");
+    trace(`menu cards ${cards}`);
+    if (process.env.GLOW_SHOT) fs.writeFileSync(process.env.GLOW_SHOT, (await menu.webContents.capturePage()).toPNG());
+  } catch (e) {
+    trace(`menu check failed: ${e.message}`);
+  }
+}
+
 // The smoke test in the build workflow needs to see where a start or quit gets stuck.
 const trace = (msg) => { if (process.argv.includes('--smoke-test')) console.log(msg); };
 if (process.argv.includes('--smoke-test')) {
@@ -301,5 +313,5 @@ app.whenReady().then(() => {
   if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
   else player.update('none');
   console.log(`Glowline ${app.getVersion()} started with ${DATA.STYLES.length} styles`);
-  if (process.argv.includes('--smoke-test')) setTimeout(() => { trace('quitting'); app.quit(); }, 6000);
+  if (process.argv.includes('--smoke-test')) setTimeout(async () => { await inspectMenu(); trace('quitting'); app.quit(); }, 6000);
 });

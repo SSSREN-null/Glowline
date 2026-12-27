@@ -4,44 +4,12 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="menu.css"></head>
 <body>
-<header>
-  <h1>Glowline <small>v26</small></h1>
-  <span id="hint" data-t="Drop a timed .lrc file onto this window|Időzített .lrc fájlt ide húzhatsz"></span>
-  <button id="language"></button>
-  <button id="done" class="primary" data-t="✓ Done|✓ Kész"></button>
-</header>
-<main>
-  <section id="left">
-    <div id="hero">
-      <canvas id="preview"></canvas>
-      <button class="step" id="prev" aria-label="Previous">‹</button>
-      <button class="step" id="next" aria-label="Next">›</button>
-      <div id="caption"><b></b> <span></span></div>
-    </div>
-    <div id="player">
-      <canvas id="cover" width="96" height="96"></canvas>
-      <div id="meta">
-        <div id="source"></div>
-        <div id="title"></div>
-        <div id="artist"></div>
-        <progress id="time" max="1" value="0"></progress>
-      </div>
-      <div id="keys">
-        <button data-key="177" aria-label="Previous track">⏮</button>
-        <button data-key="179" aria-label="Play or pause">⏯</button>
-        <button data-key="176" aria-label="Next track">⏭</button>
-      </div>
-    </div>
-    <nav id="filters"></nav>
-    <div id="gallery"></div>
-  </section>
-  <aside id="panel"></aside>
-</main>
+<div id="root"></div>
 <script src="../shared/data.js"></script>
 <script src="../shared/core.js"></script>
 <script src="engine.js"></script>
 <script src="styles.js"></script>
 <script src="chat.js"></script>
 <script src="scene.js"></script>
-<script src="menu.js"></script>
+<script src="menu.bundle.js"></script>
 </body></html>

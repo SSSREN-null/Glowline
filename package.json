@@ -6,23 +6,52 @@
   "author": "SSSREN",
   "main": "src/main/main.js",
   "scripts": {
-    "start": "electron .",
+    "build": "esbuild src/ui/main.tsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=src/renderer/menu.bundle.js",
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && electron .",
     "test": "node --test",
-    "dist": "electron-builder --win --publish never"
+    "dist": "npm run build && electron-builder --win --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "framer-motion": "15.0.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.0",
+    "typescript": "6.0.3"
   },
   "build": {
     "appId": "hu.sssren.glowline",
-    "files": ["src/**/*", "!src/helpers/**", "assets/fonts/**", "assets/icons/**"],
-    "extraResources": [
-      { "from": "src/helpers", "to": "helpers" },
-      { "from": "assets/icons", "to": "icons" }
+    "files": [
+      "src/**/*",
+      "!src/helpers/**",
+      "!src/ui/**",
+      "assets/fonts/**",
+      "assets/icons/**"
     ],
-    "win": { "icon": "assets/icons/2.ico", "target": ["portable", "zip"] },
-    "portable": { "artifactName": "Glowline-v${version}-portable.exe" },
+    "extraResources": [
+      {
+        "from": "src/helpers",
+        "to": "helpers"
+      },
+      {
+        "from": "assets/icons",
+        "to": "icons"
+      }
+    ],
+    "win": {
+      "icon": "assets/icons/2.ico",
+      "target": [
+        "portable",
+        "zip"
+      ]
+    },
+    "portable": {
+      "artifactName": "Glowline-v${version}-portable.exe"
+    },
     "artifactName": "Glowline-v${version}-win.${ext}"
   }
 }

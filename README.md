@@ -15,7 +15,8 @@ Run the portable `.exe` (or unpack the `.zip` and run `Glowline.exe`). Close v25
 
 ## What is inside
 - `src/main` – windows, tray, hotkeys, settings, player state and lyrics (LRCLIB)
-- `src/renderer` – the desktop overlay, settings window and all 37 styles (Canvas 2D)
+- `src/ui` – the settings window (React + TypeScript + Framer Motion)
+- `src/renderer` – the desktop overlay and all 37 styles (Canvas 2D)
 - `src/helpers` – PowerShell helpers: media session, artist picture (MusicBrainz + Spotify oEmbed), audio peak level, media keys
 - `assets` – fonts (SIL Open Font License, licences included) and icons
 
