@@ -5,6 +5,20 @@
 Built with performance and visual quality in mind, Glowline combines a lightweight Rust core with a custom graphics rendering engine to create a unique desktop music experience.
 
 ---
+## 💚 Free & Open Source
+
+Glowline is completely FREE to use.
+
+- 100% free to download and use.
+- No subscription required.
+- No premium features.
+- No hidden costs.
+- No paid upgrades.
+
+All features are available without paying anything.
+
+**Enjoy the full Glowline experience for free!** 💚
+---
 
 ## 🎵 Features
 
