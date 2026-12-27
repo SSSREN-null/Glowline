@@ -168,9 +168,12 @@ function showMenu() {
     return;
   }
   menu = new BrowserWindow({
-    width: 1180, height: 780, minWidth: 900, minHeight: 600, backgroundColor: '#0b0b12', title: 'Glowline',
-    icon: iconPath(), autoHideMenuBar: true, show: false, webPreferences,
+    // Frameless and transparent, so the page can draw its own title bar and rounded corners (also on Windows 10).
+    // Windows cannot resize or maximize such a window natively: toggleMaximize does it by hand.
+    width: 1180, height: 780, frame: false, transparent: true, resizable: false, maximizable: false, title: 'Glowline',
+    icon: iconPath(), show: false, webPreferences,
   });
+  restoreBounds = null;
   menu.setMenu(null);
   menu.webContents.on('console-message', (e) => trace(`menu console: ${e.message}`));
   menu.loadFile(page('menu.html'));
@@ -179,6 +182,17 @@ function showMenu() {
   menu.webContents.on('will-navigate', (e) => e.preventDefault());
   // Closing only destroys the window; Glowline stays next to the clock.
   menu.on('closed', () => { menu = null; });
+}
+
+let restoreBounds = null;
+function toggleMaximize() {
+  if (!menu) return;
+  const next = restoreBounds || screen.getDisplayMatching(menu.getBounds()).workArea;
+  restoreBounds = restoreBounds ? null : menu.getBounds();
+  menu.setResizable(true);
+  menu.setBounds(next);
+  menu.setResizable(false);
+  menu.webContents.send('maximized', Boolean(restoreBounds));
 }
 
 function trayMenu() {
@@ -257,6 +271,8 @@ ipcMain.on('change', (_e, patch) => {
 ipcMain.on('reset', () => change({ ...core.DEFAULTS, english: settings.english, favorites: settings.favorites }));
 ipcMain.on('toggle-hidden', toggleHidden);
 ipcMain.on('hide-menu', () => menu?.close());
+ipcMain.on('minimize', () => menu?.minimize());
+ipcMain.on('maximize', toggleMaximize);
 ipcMain.on('media', (_e, code) => mediaKey(code));
 ipcMain.on('profile', () => {
   const id = player.song.portrait?.id;

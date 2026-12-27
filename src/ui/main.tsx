@@ -14,6 +14,7 @@ function App({ initial }: { initial: GlowState }) {
   const [state, setState] = useState(initial);
   const [filter, setFilter] = useState(0);
   const [hint, setHint] = useState<boolean | null>(null);
+  const [maximized, setMaximized] = useState(false);
   const latest = useRef(state);
   latest.current = state;
   const preview = useRef<HTMLCanvasElement>(null);
@@ -34,6 +35,8 @@ function App({ initial }: { initial: GlowState }) {
   };
 
   useEffect(() => { glow.onState(setState); }, []);
+  useEffect(() => { glow.onMaximized(setMaximized); }, []);
+  useEffect(() => { document.getElementById('root')!.classList.toggle('maximized', maximized); }, [maximized]);
   useEffect(() => {
     const scene = new SCENE.Scene();
     return animate((at) => drawPreview(preview.current!, scene, latest.current, at));
@@ -75,6 +78,11 @@ function App({ initial }: { initial: GlowState }) {
         </span>
         <button onClick={() => set({ english: !s.english })}>{s.english ? 'HU' : 'EN'}</button>
         <motion.button className="primary" whileHover={{ scale: 1.05 }} onClick={() => glow.hideMenu()}>{t('✓ Done', '✓ Kész')}</motion.button>
+        <div id="window">
+          <button aria-label={t('Minimize', 'Kis méret')} onClick={() => glow.minimize()}>—</button>
+          <button aria-label={t('Maximize', 'Teljes méret')} onClick={() => glow.maximize()}>{maximized ? '❐' : '☐'}</button>
+          <button aria-label={t('Close', 'Bezárás')} id="close" onClick={() => glow.hideMenu()}>✕</button>
+        </div>
       </header>
       <main>
         <motion.section id="left" layoutScroll>

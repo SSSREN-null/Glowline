@@ -10,5 +10,8 @@ contextBridge.exposeInMainWorld('glow', {
   hideMenu: () => ipcRenderer.send('hide-menu'),
   media: (code) => ipcRenderer.send('media', code),
   profile: () => ipcRenderer.send('profile'),
+  minimize: () => ipcRenderer.send('minimize'),
+  maximize: () => ipcRenderer.send('maximize'),
+  onMaximized: on('maximized'),
   lrc: (text) => ipcRenderer.invoke('lrc', text),
 });

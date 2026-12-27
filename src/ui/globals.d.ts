@@ -13,6 +13,7 @@ interface GlowState {
 declare const glow: {
   state(): Promise<GlowState>; onState(fn: (s: GlowState) => void): void; change(patch: Partial<Settings>): void;
   reset(): void; toggleHidden(): void; hideMenu(): void; media(code: number): void; profile(): void;
+  minimize(): void; maximize(): void; onMaximized(fn: (on: boolean) => void): void;
   lrc(text: string): Promise<boolean>;
 };
 declare const DATA: { STYLES: string[]; FONTS: string[]; KINDS: string[]; NOTES: string[]; SAMPLES: string[]; TINTS: [number, number][]; EN: Record<string, string> };
