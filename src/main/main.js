@@ -263,16 +263,26 @@ ipcMain.on('profile', () => {
 });
 ipcMain.handle('lrc', (_e, text) => typeof text === 'string' && text.length < 2_000_000 && player.loadLocal(text));
 
+// The smoke test in the build workflow needs to see where a start or quit gets stuck.
+const trace = (msg) => { if (process.argv.includes('--smoke-test')) console.log(msg); };
+if (process.argv.includes('--smoke-test')) {
+  process.on('uncaughtException', (e) => { console.log(e.stack); app.exit(1); });
+  process.on('unhandledRejection', (e) => { console.log(e?.stack || e); app.exit(1); });
+}
+app.on('will-quit', () => trace('will-quit'));
+app.on('quit', () => trace('quit'));
 app.on('second-instance', showMenu);
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => {
   quitting = true;
+  trace('before-quit');
   clearTimeout(saveTimer);
   save();
   for (const script of [...helpers.keys()]) stopHelper(script);
 });
 
 app.whenReady().then(() => {
+  trace('ready');
   try {
     settings = core.parseSettings(fs.readFileSync(settingsFile(), 'utf8'));
   } catch { /* first start */ }
@@ -291,5 +301,5 @@ app.whenReady().then(() => {
   if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
   else player.update('none');
   console.log(`Glowline ${app.getVersion()} started with ${DATA.STYLES.length} styles`);
-  if (process.argv.includes('--smoke-test')) setTimeout(() => app.quit(), 6000);
+  if (process.argv.includes('--smoke-test')) setTimeout(() => { trace('quitting'); app.quit(); }, 6000);
 });

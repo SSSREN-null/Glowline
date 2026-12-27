@@ -34,8 +34,10 @@ jobs:
         shell: powershell
         run: |
           $p = Start-Process dist/win-unpacked/Glowline.exe -ArgumentList '--smoke-test' -PassThru -RedirectStandardOutput app.txt -RedirectStandardError app.err
-          if (-not $p.WaitForExit(40000)) { Stop-Process $p; throw 'Glowline did not exit' }
+          $done = $p.WaitForExit(40000)
+          if (-not $done) { Stop-Process $p; Start-Sleep -Seconds 2 }
           Get-Content app.txt, app.err
+          if (-not $done) { throw 'Glowline did not exit' }
           if (-not (Select-String -Path app.txt -Pattern 'started with 37 styles' -Quiet)) { throw 'Glowline did not start' }
       - uses: actions/upload-artifact@v4
         with:
