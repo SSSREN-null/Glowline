@@ -1,0 +1,28 @@
+{
+  "name": "glowline",
+  "productName": "Glowline",
+  "version": "26.0.0",
+  "description": "Synced lyrics floating over your Windows desktop",
+  "author": "SSSREN",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "hu.sssren.glowline",
+    "files": ["src/**/*", "!src/helpers/**", "assets/fonts/**", "assets/icons/**"],
+    "extraResources": [
+      { "from": "src/helpers", "to": "helpers" },
+      { "from": "assets/icons", "to": "icons" }
+    ],
+    "win": { "icon": "assets/icons/2.ico", "target": ["portable", "zip"] },
+    "portable": { "artifactName": "Glowline-v${version}-portable.exe" },
+    "artifactName": "Glowline-v${version}-win.${ext}"
+  }
+}

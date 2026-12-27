@@ -1,0 +1,45 @@
+name: Windows build
+on:
+  push:
+    branches: [electron-v26]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test
+      - name: Check the PowerShell helpers
+        shell: powershell
+        run: |
+          Get-ChildItem src/helpers/*.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { throw "$($_.Name): $errors" }
+          }
+          # The meter must at least compile and print a level.
+          $p = Start-Process powershell -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','src/helpers/meter.ps1' -PassThru -RedirectStandardOutput meter.txt -RedirectStandardError meter.err
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { Get-Content meter.err; throw 'meter.ps1 stopped' }
+          Stop-Process $p
+          if (-not (Get-Content meter.txt)) { Get-Content meter.err; throw 'meter.ps1 printed nothing' }
+      - run: npm run dist
+      - name: Start the packaged app once
+        shell: powershell
+        run: |
+          $p = Start-Process dist/win-unpacked/Glowline.exe -ArgumentList '--smoke-test' -PassThru -RedirectStandardOutput app.txt -RedirectStandardError app.err
+          if (-not $p.WaitForExit(40000)) { Stop-Process $p; throw 'Glowline did not exit' }
+          Get-Content app.txt, app.err
+          if (-not (Select-String -Path app.txt -Pattern 'started with 37 styles' -Quiet)) { throw 'Glowline did not start' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glowline-v26-windows
+          path: |
+            dist/*.exe
+            dist/*.zip

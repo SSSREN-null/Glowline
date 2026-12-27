@@ -1,0 +1,14 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, value) => fn(value));
+contextBridge.exposeInMainWorld('glow', {
+  state: () => ipcRenderer.invoke('state'),
+  onState: on('state'),
+  onLevel: on('level'),
+  change: (patch) => ipcRenderer.send('change', patch),
+  reset: () => ipcRenderer.send('reset'),
+  toggleHidden: () => ipcRenderer.send('toggle-hidden'),
+  hideMenu: () => ipcRenderer.send('hide-menu'),
+  media: (code) => ipcRenderer.send('media', code),
+  profile: () => ipcRenderer.send('profile'),
+  lrc: (text) => ipcRenderer.invoke('lrc', text),
+});
