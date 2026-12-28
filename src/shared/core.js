@@ -150,7 +150,31 @@ function fastCue(lines, index, singleWord) {
   return ms < 500 || (singleWord && Math.min(ms, count * 800) * .9 / count < 270);
 }
 
-const api = { fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+// Page boundaries depend only on the line, so a seek always shows the same
+// words. Do not cut inside a word or a joined emoji. Keep the work bounded.
+function bubblePage(words, word) {
+  const end = Math.min(words.length, Math.max(0, word + 1));
+  let start = 0, used = 0;
+  for (let i = 0; i < end; i++) {
+    const length = Math.min(words[i].length, 80);
+    if (i > start && (used + length + 1 > 80 || i - start >= 16)) {
+      start = i;
+      used = 0;
+    }
+    used += length + (i > start ? 1 : 0);
+  }
+  return { start, end };
+}
+
+function bubbleTyping(lines, line, now, playing) {
+  const next = lines[line + 1];
+  if (!playing || !next || !next.text.trim()) return false;
+  const start = lines[line]?.ms ?? 0;
+  const gap = next.ms - start;
+  return gap >= 900 && now >= next.ms - Math.min(1150, gap * .35) && now < next.ms;
+}
+
+const api = { bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

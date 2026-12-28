@@ -91,3 +91,31 @@ test('short cues and rapid single-word styles skip lengthy entrances', () => {
   assert.equal(core.fastCue(lines, 1, true), true);
   assert.equal(core.fastCue(lines, 2, true), false);
 });
+
+test('bubble pages stay word-aligned, bounded and reversible on a seek', () => {
+  const words = ('nyár 🌙 ' + 'hosszú'.repeat(22) + ' a b c d '.repeat(24)).trim().split(/\s+/);
+  const pages = [];
+  for (let word = 0; word < words.length; word++) {
+    const { start, end } = core.bubblePage(words, word);
+    assert.ok(start <= word && end === word + 1);
+    assert.ok(end - start <= 16);
+    assert.ok(end - start === 1 || words.slice(start, end).join(' ').length <= 80);
+    if (start === word) pages.push(start);
+  }
+  assert.ok(pages.length > 3);
+  assert.deepStrictEqual(core.bubblePage(words, 2), { start: 2, end: 3 });
+  assert.deepStrictEqual(core.bubblePage(words, 0), { start: 0, end: 1 });
+  assert.deepStrictEqual(core.bubblePage([], 0), { start: 0, end: 0 });
+  assert.equal(core.bubblePage(words, Number.MAX_SAFE_INTEGER).end, words.length);
+});
+
+test('typing only appears before a real upcoming cue during playback', () => {
+  const lines = [{ ms: 5000, text: 'Intro' }, { ms: 5200, text: 'Quick' }, { ms: 9200, text: 'End' }];
+  assert.equal(core.bubbleTyping(lines, -1, 2000, true), false);
+  assert.equal(core.bubbleTyping(lines, -1, 4700, true), true);
+  assert.equal(core.bubbleTyping(lines, 0, 5100, true), false);
+  assert.equal(core.bubbleTyping(lines, 1, 9000, true), true);
+  assert.equal(core.bubbleTyping(lines, 1, 9000, false), false);
+  assert.equal(core.bubbleTyping(lines, 1, 9200, true), false);
+  assert.equal(core.bubbleTyping(lines, 2, 9300, true), false);
+});

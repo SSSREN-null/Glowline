@@ -33,7 +33,7 @@ glow.onLevel((value) => level.set(value));
 /** Re-renders only when the line or the sung word changes. */
 function useWord(state: GlowState, demo: boolean) {
   const meter = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(() => CORE.lyricAt(state.lines, state.position - state.settings.shift));
+  const [at, setAt] = useState(() => ({ ...CORE.lyricAt(state.lines, state.position - state.settings.shift), typing: false }));
   useLayoutEffect(() => {
     let timer = 0;
     const tick = () => {
@@ -42,8 +42,10 @@ function useWord(state: GlowState, demo: boolean) {
       const position = demo ? since % Math.max(1, duration)
         : Math.max(0, state.position + since + state.correction * Math.min(since, 1000) / 1000);
       if (meter.current) meter.current.style.transform = 'scaleX(' + (duration ? Math.min(1, position / duration) : 0) + ')';
-      const next = CORE.lyricAt(state.lines, position - (demo ? 0 : state.settings.shift));
-      setAt(old => old.line === next.line && old.word === next.word ? old : next);
+      const now = position - (demo ? 0 : state.settings.shift);
+      const next = CORE.lyricAt(state.lines, now);
+      const typing = state.settings.bigStyle === 10 && CORE.bubbleTyping(state.lines, next.line, now, state.playing);
+      setAt(old => old.line === next.line && old.word === next.word && old.typing === typing ? old : { ...next, typing });
       if (state.playing) timer = window.setTimeout(tick, state.settings.eco ? 55 : 24);
     };
     tick();
@@ -114,13 +116,13 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const coverScale = useTransform(beat, by(0.075));
   const textScale = useTransform(beat, by(0.026));
   const kind = s.bigStyle;
-  const { line, word, meter } = useWord(state, demo);
+  const { line, word, meter, typing } = useWord(state, demo);
   const art = useArt(state);
   const text = state.lines[line]?.text?.trim() || '♪';
   const words = text.split(/\s+/).filter(Boolean);
   const look = LOOKS[kind] ?? LOOKS[0];
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : words;
-  const icons = words.map(BIG.emojiFor);
+  const icons = kind === 5 ? words.map(BIG.emojiFor) : [];
   const fast = CORE.fastCue(state.lines, line, ONE_WORD.includes(kind));
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
 
@@ -151,7 +153,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         </motion.i>
       ))}
 
-      {kind === 10 && <Chat lines={state.lines} line={line} word={word} history={s.showNext} />}
+      {kind === 10 && <Chat lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
         <motion.div className="cover" animate={kind === 2 && state.playing ? { rotate: 360 } : { scale: state.playing ? [1, 1.03, 1] : 1 }}
@@ -197,7 +199,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         {s.showNext && (kind === 2 || kind === 3) && side(1)}
       </motion.div>}
 
-      {line < 0 && <div className="intro">{state.lines[0]?.text}</div>}
+      {line < 0 && (kind !== 10 || !typing) && <div className="intro">{state.lines[0]?.text}</div>}
       {state.song?.title && (
         <motion.div className="badge" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
           {cover}<div><b>{state.song.title}</b><small>{state.song.artist}</small></div>

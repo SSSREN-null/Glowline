@@ -358,13 +358,32 @@ async function inspectBigScreen() {
           Array.from(p.children).every(span => span.offsetWidth <= box.clientWidth + 1);
       }`, 'fit ' + width + 'x' + height + ' ' + names[bigStyle]);
     }
+    const chat = { ...fixture, position: 2329, settings: { ...core.DEFAULTS,
+      big: true, bigStyle: 10, english: false, size: 96, align: 2, themed: true } };
+    preview.send('state', chat);
+    await expectView(preview, `() => {
+      const room = document.querySelector('#hero .chat.align-2');
+      const msg = room?.querySelector('[data-active="true"]');
+      const box = msg?.querySelector('.bubble');
+      if (!room || !box || !box.textContent.includes('után') || Number(msg.dataset.page) <= 0) return false;
+      const rect = box.getBoundingClientRect(), safe = room.getBoundingClientRect();
+      return rect.top >= safe.top + safe.height * .11 && rect.bottom <= safe.bottom + 1 &&
+        box.scrollWidth <= box.clientWidth + 1 && !room.querySelector('.dots');
+    }`, 'bubble page ' + width);
+    preview.send('state', { ...chat, position: 2000, settings: { ...chat.settings, showNext: false, align: 0 } });
+    await expectView(preview, `() => {
+      const room = document.querySelector('#hero .chat.align-0');
+      const live = room?.querySelector('[data-active="true"]');
+      return room?.querySelectorAll('.bubble').length === 1 && live?.dataset.page === '0' &&
+        live.textContent.includes('Árvíztűrő') && !live.textContent.includes('után');
+    }`, 'bubble seek ' + width);
   }
   await preview.executeJavaScript("document.getElementById('hero').removeAttribute('style'); true");
   preview.send('state', snapshot());
   page.send('state', snapshot());
   await expectView(preview, "() => !document.querySelector('#hero .big') && document.querySelectorAll('.card').length === 37", 'windowed gallery');
   await expectView(page, "() => !document.querySelector('#big .big') && !document.querySelector('#c').hidden", 'windowed canvas');
-  trace('preview fit verified 14; windowed mode restored');
+  trace('preview fit verified 14; bubble page and seek verified 4; windowed mode restored');
 }
 
 async function inspectMenu() {

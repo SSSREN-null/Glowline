@@ -19,6 +19,8 @@ declare const glow: {
 declare const DATA: { STYLES: string[]; FONTS: string[]; KINDS: string[]; NOTES: string[]; SAMPLES: string[]; TINTS: [number, number][]; EN: Record<string, string> };
 declare const CORE: {
   COLORS: [string, string, number][]; accent(s: Settings): number; gallery(filter: number, favorites: bigint): number[];
+  bubblePage(words: string[], word: number): { start: number; end: number };
+  bubbleTyping(lines: Line[], line: number, now: number, playing: boolean): boolean;
   fastCue(lines: Line[], index: number, singleWord: boolean): boolean;
   artSide(pixels: string | null): number;
   lyricAt(lines: Line[], now: number): { line: number; word: number };
