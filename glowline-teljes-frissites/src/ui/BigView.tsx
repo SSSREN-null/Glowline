@@ -1,0 +1,180 @@
+// The big screen lyrics: React draws the words, Framer Motion moves them.
+import { AnimatePresence, motion, motionValue, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
+import { useEffect, useMemo, useState } from 'react';
+import { Chat } from './Chat';
+
+interface Look { from: TargetAndTransition; to: (sung: boolean, on: boolean, k: number) => TargetAndTransition }
+const pop = { type: 'spring', stiffness: 380, damping: 17, mass: 0.8 } as const;
+const fade = (sung: boolean) => ({ opacity: sung ? 1 : 0.3, filter: sung ? 'blur(0px)' : 'blur(3px)' });
+const hidden = { opacity: 0, filter: 'blur(14px)' };
+
+const LOOKS: Look[] = [
+  { from: { ...hidden, y: 30 }, to: (sung, on) => ({ ...fade(sung), y: on ? -8 : 0, fontSize: on ? '10cqh' : '4.4cqh' }) },
+  { from: { ...hidden, scale: 3.2, rotate: -14 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
+  { from: { ...hidden, x: 90, rotateY: 60 }, to: (sung, on) => ({ ...fade(sung), x: 0, rotateY: 0, scale: on ? 1.12 : 1 }) },
+  { from: { ...hidden, rotateX: -90 }, to: (sung, on) => ({ ...fade(sung), rotateX: 0, y: on ? -10 : 0 }) },
+  { from: { ...hidden, y: 90 }, to: (sung, _on, k) => (sung
+    ? { opacity: 1, filter: 'blur(0px)', y: [0, -18, 0], rotate: [-2, 2, -2], transition: { y: { repeat: Infinity, duration: 2, delay: k * 0.15 }, rotate: { repeat: Infinity, duration: 3, delay: k * 0.1 } } }
+    : { opacity: 0.18, filter: 'blur(5px)', y: 40 }) },
+  { from: { ...hidden, scale: 0.4 }, to: (sung, on) => ({ ...fade(sung), scale: on ? 1.25 : 1, y: on ? [0, -22, 0] : 0 }) },
+  { from: {}, to: () => ({}) },
+  { from: { opacity: 0, y: '-70cqh', rotate: -40 }, to: (sung) => (sung ? { opacity: 1, y: 0, rotate: 0, scaleY: [1, 1, 0.6, 1.15, 1] } : { opacity: 0, y: '-70cqh', rotate: -40 }) },
+  { from: { ...hidden, scale: 0.02, rotate: 25 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
+  { from: { opacity: 0, x: -60, skewX: 45 }, to: (sung, on) => ({ opacity: sung ? 1 : 0.3, x: on ? [-30, 22, -12, 6, 0] : 0, skewX: on ? [35, -25, 12, 0] : 0 }) },
+];
+const ONE_WORD = [1, 8];
+
+// Loudness of the sound (0..1) from the meter helper; one listener for the whole page.
+const level = motionValue(0);
+glow.onLevel((value) => level.set(value));
+
+/** Re-renders only when the line or the sung word changes. */
+function useWord(state: GlowState) {
+  const [at, setAt] = useState({ line: -1, word: 0 });
+  useEffect(() => {
+    let frame = 0;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      const since = state.playing ? Date.now() - state.updatedAt : 0;
+      const now = state.position + since + (state.correction * Math.min(since, 1000)) / 1000 - state.settings.shift;
+      let line = state.lines.length - 1;
+      while (line >= 0 && state.lines[line].ms > now) line--;
+      const start = line < 0 ? 0 : state.lines[line].ms;
+      const text = state.lines[line]?.text || '♪';
+      const done = CORE.wordProgress(text, start, state.lines[line + 1]?.ms ?? start + 5000, now).filter((p) => p >= 1).length;
+      const word = Math.min(done, text.split(/\s+/).filter(Boolean).length - 1);
+      setAt((old) => (old.line === line && old.word === word ? old : { line, word }));
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [state]);
+  return at;
+}
+
+/** Cover pixels (base64 BGRA) as a picture and its three main colors. */
+function useArt(state: GlowState) {
+  const pixels = state.song?.cover ?? state.song?.portrait?.pixels ?? null;
+  return useMemo(() => {
+    const n = CORE.accent(state.settings) || 0xa855f7;
+    const own = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    const css = (c: number[]) => `rgb(${c.join()})`;
+    if (!pixels) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
+    const bytes = atob(pixels);
+    const side = Math.round(Math.sqrt(bytes.length / 4));
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = side;
+    const ctx = canvas.getContext('2d')!;
+    const image = ctx.createImageData(side, side);
+    const bins = new Map<number, number[]>(); // [r, g, b, count, score]
+    for (let i = 0; i < side * side * 4; i += 4) {
+      const r = bytes.charCodeAt(i + 2), g = bytes.charCodeAt(i + 1), b = bytes.charCodeAt(i);
+      image.data.set([r, g, b, 255], i);
+      const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
+      const bin = bins.get(key) ?? [0, 0, 0, 0, 0];
+      bins.set(key, [bin[0] + r, bin[1] + g, bin[2] + b, bin[3] + 1, bin[4] + 20 + Math.max(r, g, b) - Math.min(r, g, b)]);
+    }
+    ctx.putImageData(image, 0, 0);
+    const found: number[][] = [];
+    for (const [r, g, b, count] of [...bins.values()].sort((x, y) => y[4] - x[4])) {
+      const c = [r, g, b].map((v) => Math.round(v / count));
+      if (found.every((f) => f.reduce((sum, v, k) => sum + Math.abs(v - c[k]), 0) > 70)) found.push(c);
+      if (found.length === 3) break;
+    }
+    // A one-color cover gets lighter and darker shades of that color.
+    while (found.length < 3) found.push(found[0].map((v) => Math.round(found.length === 1 ? v * 0.55 : v + (255 - v) * 0.3)));
+    return { url: canvas.toDataURL(), colors: found.map(css) };
+  }, [pixels, state.settings.color, state.settings.custom]);
+}
+
+export function BigView({ state }: { state: GlowState }) {
+  const s = state.settings;
+  const beat = useSpring(level, { stiffness: 500, damping: 30 });
+  const by = (max: number) => (x: number) => 1 + (s.beat && state.playing ? x * max : 0);
+  const glowScale = useTransform(beat, by(0.5));
+  const coverScale = useTransform(beat, by(0.18));
+  const textScale = useTransform(beat, by(0.06));
+  const kind = s.bigStyle;
+  const { line, word } = useWord(state);
+  const art = useArt(state);
+  const text = state.lines[line]?.text || '♪';
+  const words = text.split(/\s+/).filter(Boolean);
+  const look = LOOKS[kind] ?? LOOKS[0];
+  const shown = ONE_WORD.includes(kind) ? [words[word]] : words;
+  const icons = words.map(BIG.emojiFor);
+  const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
+
+  const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
+  const side = (d: number) => <p className="side">{state.lines[line + d]?.text}</p>;
+
+  return (
+    <div className={`big k${kind}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+      <motion.div className="pulse over" style={{ scale: glowScale }}>
+        {art.colors.map((color, n) => (
+          <motion.div key={n} className="blob" style={{ left: ['-30cqw', '40cqw', '5cqw'][n], top: ['-30cqw', '-20cqw', '10cqh'][n] }}
+            animate={{ backgroundColor: color, x: ['0cqw', ['28cqw', '-32cqw', '22cqw'][n], '0cqw'], y: ['0cqh', ['25cqh', '30cqh', '-30cqh'][n], '0cqh'], scale: [1, 1.3, 0.85, 1] }}
+            transition={{ default: { duration: 13 + n * 4, repeat: Infinity, ease: 'easeInOut' }, backgroundColor: { duration: 1.5 } }} />
+        ))}
+      </motion.div>
+      {(kind === 8 || kind === 4) && Array.from({ length: 40 }, (_, n) => {
+        const a = n * 2.39996;
+        return (
+          <motion.i key={n} className="star" animate={{ x: [0, `${Math.cos(a) * 70}cqw`], y: [0, `${Math.sin(a) * 70}cqh`], opacity: [0, 1] }}
+            transition={{ duration: kind === 8 ? 2 : 9, delay: (n * 0.755) % 2, repeat: Infinity, ease: 'easeIn' }} />
+        );
+      })}
+      {kind === 5 && Array.from({ length: 16 }, (_, n) => (
+        <motion.i key={n} className="float" style={{ left: `${(n * 61.8) % 100}%` }} animate={{ y: ['110cqh', '-20cqh'], rotate: [-20, 20] }}
+          transition={{ duration: 9 + (n % 5), delay: -n * 1.3, repeat: Infinity, ease: 'linear' }}>
+          {mood[n % mood.length] ?? '🎵'}
+        </motion.i>
+      ))}
+
+      {kind === 10 && <Chat lines={state.lines} line={line} word={word} />}
+
+      {kind !== 6 && kind !== 9 && kind !== 10 && (
+        <motion.div className="cover" animate={kind === 2 && state.playing ? { rotate: 360 } : { scale: state.playing ? [1, 1.03, 1] : 1 }}
+          transition={kind === 2 ? { duration: 4, repeat: Infinity, ease: 'linear' } : { duration: 1.2, repeat: Infinity }}>
+          <motion.div className="pulse" style={{ scale: coverScale }}>{cover}</motion.div>
+        </motion.div>
+      )}
+
+      {[0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
+        <motion.i key={`${line}-${word}-${n}`} className="spark" initial={{ x: 0, y: 0, opacity: 0.9, scale: 1 }}
+          animate={{ x: `${Math.cos(n * 0.449) * (18 + (n % 4) * 7)}cqh`, y: `${Math.sin(n * 0.449) * (14 + (n % 3) * 6)}cqh`, opacity: 0, scale: 0 }}
+          transition={{ duration: 0.8, ease: 'easeOut' }} />
+      ))}
+      {kind !== 10 && <motion.div className="stage" style={{ scale: textScale, perspective: 900 }}>
+        {(kind === 2 || kind === 3 || kind === 6) && side(-1)}
+        <AnimatePresence mode="popLayout">
+          <motion.p key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="line"
+            initial={{ y: kind === 3 ? 90 : 30 }} animate={{ y: 0 }} exit={{ opacity: 0, y: -70, filter: 'blur(16px)', scale: kind === 8 ? 4 : 0.9, transition: { duration: 0.35 } }}>
+            {shown.map((w, k) => {
+              const at = ONE_WORD.includes(kind) ? word : k;
+              const sung = at <= word;
+              const on = at === word;
+              return (
+                <motion.span key={k} initial={look.from} animate={look.to(sung, on, k)} transition={pop}>
+                  {kind === 6
+                    ? [...w].map((ch, i) => (
+                      <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: sung ? i * 0.05 : 0, duration: 0 }}>{ch}</motion.b>
+                    ))
+                    : w}
+                  {kind === 5 && sung && icons[k] && (
+                    <motion.em initial={{ scale: 0, y: 30 }} animate={{ scale: on ? 1.4 : 1, y: 0, rotate: [-8, 8, 0] }} transition={{ duration: 0.5 }}>{icons[k]}</motion.em>
+                  )}
+                </motion.span>
+              );
+            })}
+          </motion.p>
+        </AnimatePresence>
+        {(kind === 2 || kind === 3) && side(1)}
+      </motion.div>}
+
+      {state.song?.title && (
+        <motion.div className="badge" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+          {cover}<div><b>{state.song.title}</b><small>{state.song.artist}</small></div>
+        </motion.div>
+      )}
+    </div>
+  );
+}

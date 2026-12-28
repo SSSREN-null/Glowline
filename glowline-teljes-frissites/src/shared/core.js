@@ -1,0 +1,124 @@
+// Pure logic shared by the main process, the windows and the tests (port of the v25 Rust code).
+(function (g) {
+const COLORS = [
+  ['Narancs', 'Orange', 0xffb84d], ['Rózsaszín', 'Pink', 0xff4fb0], ['Türkiz', 'Teal', 0x3cdce6],
+  ['Zöld', 'Green', 0x5ae66e], ['Lila', 'Purple', 0xa855f7], ['Piros', 'Red', 0xff5050], ['Szivárvány', 'Rainbow', 0],
+];
+const DEFAULTS = {
+  english: true, favorites: 0n, motion: 1, themed: false, align: 1, style: 0, color: 4, place: 2, size: 56,
+  shift: 0, showNext: true, beat: true, eco: false, font: 0, background: false, weight: 700, opacity: 100,
+  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0,
+};
+// Same order as the v25 settings.txt, so old preferences load unchanged.
+const ORDER = ['style', 'color', 'place', 'size', 'shift', 'showNext', 'font', 'background', 'weight', 'opacity',
+  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle'];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function parseSettings(text) {
+  const s = { ...DEFAULTS };
+  const v = String(text).split(/\s+/).filter((x) => /^-?\d+$/.test(x));
+  if (v.length < 6) return s;
+  ORDER.forEach((key, i) => {
+    if (i >= v.length) return;
+    if (key === 'favorites') s[key] = BigInt(v[i]) & ((1n << 37n) - 1n);
+    else s[key] = typeof DEFAULTS[key] === 'boolean' ? v[i] !== '0' : Number(v[i]);
+  });
+  s.style = clamp(s.style, 0, 36);
+  s.color = clamp(s.color, 0, COLORS.length);
+  s.place = clamp(s.place, 0, 2);
+  s.size = clamp(s.size, 24, 120);
+  s.shift = clamp(s.shift, -10000, 10000);
+  s.font = clamp(s.font, 0, 15);
+  s.weight = s.weight === 400 || s.weight === 900 ? s.weight : 700;
+  s.opacity = clamp(s.opacity, 20, 100);
+  s.custom &= 0xffffff;
+  s.icon = clamp(s.icon, 0, 5);
+  s.motion = clamp(s.motion, 0, 2);
+  s.align = clamp(s.align, 0, 2);
+  s.bigStyle = clamp(s.bigStyle, 0, 10);
+  return s;
+}
+const serializeSettings = (s) =>
+  ORDER.map((k) => (typeof s[k] === 'boolean' ? Number(s[k]) : String(s[k]))).join(' ');
+const accent = (s) => (s.color < COLORS.length ? COLORS[s.color][2] : s.custom);
+
+/** Reads a timed .lrc text. */
+function parseLrc(src) {
+  let lines = [];
+  let offset = 0;
+  let bytes = 0;
+  for (const raw of String(src).replace(/^\ufeff/, '').split(/\r?\n/)) {
+    let rest = raw.trim();
+    const times = [];
+    let m;
+    while ((m = /^\[([^\]]*)\]/.exec(rest))) {
+      const tag = m[1];
+      if (tag.startsWith('offset:')) {
+        offset = clamp(parseInt(tag.slice(7), 10) || 0, -60000, 60000);
+        break;
+      }
+      const t = /^(\d+):(\d+(?:\.\d*)?)$/.exec(tag);
+      if (!t || Number(t[1]) > 1440 || Number(t[2]) >= 60) break;
+      times.push(Number(t[1]) * 60000 + Math.round(Number(t[2]) * 1000));
+      rest = rest.slice(m[0].length).trimStart();
+    }
+    const text = rest.trim();
+    if ([...text].length > 512) continue;
+    for (const ms of times) {
+      bytes += text.length;
+      if (lines.length >= 12000 || bytes > 2000000) return [];
+      lines.push({ ms, text });
+    }
+  }
+  lines = lines.map((l) => ({ ms: Math.max(0, l.ms - offset), text: l.text })).sort((a, b) => a.ms - b.ms);
+  lines = lines.filter((l, i) => !i || l.ms !== lines[i - 1].ms || l.text !== lines[i - 1].text);
+  return lines.every((l) => !l.text) ? [] : lines;
+}
+
+/** First search result with timed lyrics whose length is within 4 s of the song. */
+function bestMatch(results, seconds) {
+  const hit = (results || []).find((r) => r.syncedLyrics && (seconds <= 0 || Math.abs(r.duration - seconds) < 4));
+  return hit ? hit.syncedLyrics : null;
+}
+
+/** Spreads the line's time over its words by length. */
+function wordProgress(text, start, next, now) {
+  const weights = text.split(/\s+/).filter(Boolean).map((w) => [...w].length + 2);
+  const total = weights.reduce((a, b) => a + b, 0);
+  const span = Math.max(1, Math.min(next - start, weights.length * 800)) * 0.9;
+  let before = 0;
+  return weights.map((w) => {
+    const len = (span * w) / total;
+    const p = clamp((now - start - before) / len, 0, 1);
+    before += len;
+    return p;
+  });
+}
+
+// Spread small corrections over a second so a word never animates backwards.
+function syncClock(predicted, reported, continuous) {
+  const delta = reported - predicted;
+  return continuous && Math.abs(delta) < 650 ? [predicted, Math.trunc(delta / 3)] : [reported, 0];
+}
+
+// Both sides of a line boundary use the same half-step, even on a seek.
+function displacement(now, start, end, before, after) {
+  const span = Math.max(1, end - start);
+  const half = (other) => Math.min(205, span * 0.44, Math.max(1, other) * 0.44);
+  const smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+  const enter = before > 0 ? 1 - smooth(0.5 + (0.5 * (now - start)) / half(before)) : 0;
+  const leave = after > 0 ? smooth(0.5 - (0.5 * (end - now)) / half(after)) : 0;
+  return enter - leave;
+}
+
+function gallery(filter, favorites) {
+  const sets = [null, [0, 3, 5, 6, 15, 20, 22, 36], [1, 4, 8, 9, 11, 12, 13, 14, 16, 17, 18, 19, 21, 25, 26],
+    [2, 7, 10, 23, 24, 27, 28, 29, 30, 31, 32, 33, 34, 35]];
+  return [...Array(37).keys()].filter((i) =>
+    filter === 4 ? (favorites >> BigInt(i)) & 1n : !sets[filter] || sets[filter].includes(i));
+}
+
+const api = { COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+  wordProgress, syncClock, displacement, gallery };
+if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
+})(globalThis);

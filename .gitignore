@@ -1,3 +1,4 @@
 node_modules/
 dist/
 src/renderer/menu.bundle.js
+src/renderer/big.bundle.js
