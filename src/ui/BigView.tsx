@@ -1,5 +1,5 @@
 // The big screen lyrics: React draws the words, Framer Motion moves them.
-import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
+import { AnimatePresence, motion, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { useLyricFit } from './useLyricFit';
 import { Stage } from './Stage';
@@ -15,9 +15,9 @@ const LOOKS: Look[] = [
   { from: { ...hidden, scale: 3.2, rotate: -14 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
   { from: { ...hidden, x: 90, rotateY: 60 }, to: (sung, on) => ({ ...fade(sung), x: 0, rotateY: 0, scale: on ? 1.12 : 1 }) },
   { from: { ...hidden, rotateX: -90 }, to: (sung, on) => ({ ...fade(sung), rotateX: 0, y: on ? -10 : 0 }) },
-  { from: { ...hidden, y: 90 }, to: (sung, _on, k) => (sung
-    ? { opacity: 1, filter: 'blur(0px)', y: [0, -18, 0], rotate: [-2, 2, -2], transition: { y: { repeat: Infinity, duration: 2, delay: k * 0.15 }, rotate: { repeat: Infinity, duration: 3, delay: k * 0.1 } } }
-    : { opacity: 0.18, filter: 'blur(5px)', y: 40 }) },
+  { from: { ...hidden, y: 90 }, to: sung => sung
+    ? { opacity: 1, filter: 'blur(0px)', y: 0 }
+    : { opacity: 0.32, filter: 'blur(2px)', y: 20 } },
   { from: { ...hidden, scale: 0.4 }, to: (sung, on) => ({ ...fade(sung), scale: on ? 1.25 : 1, y: on ? [0, -22, 0] : 0 }) },
   { from: {}, to: () => ({}) },
   { from: { opacity: 0, y: '-70cqh', rotate: -40 }, to: (sung) => (sung ? { opacity: 1, y: 0, rotate: 0, scaleY: [1, 1, 0.6, 1.15, 1] } : { opacity: 0, y: '-70cqh', rotate: -40 }) },
@@ -119,7 +119,14 @@ export function BigView({ state, demo = false }: { state: GlowState; demo?: bool
 
 function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const s = state.settings;
-  const reduced = useReducedMotion();
+  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useLayoutEffect(() => {
+    const query = matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduced(query.matches);
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
   const live = s.beat && state.playing && !reduced && !demo;
   const beat = useSpring(0, { stiffness: 500, damping: 36 });
   const bars = useRef<HTMLDivElement>(null);
@@ -146,6 +153,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
       }
     };
     pulse(null);
+    if (row) row.dataset.meter = live ? 'live' : 'idle';
     if (!live) return;
     sinks.add(pulse);
     return () => { sinks.delete(pulse); };
@@ -173,35 +181,38 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
     <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
         {art.colors.map((color, n) => (
-          <motion.div key={n} className="blob" style={{ left: ['-30cqw', '40cqw', '5cqw'][n], top: ['-30cqw', '-20cqw', '10cqh'][n] }}
-            animate={{ backgroundColor: color, x: ['0cqw', ['28cqw', '-32cqw', '22cqw'][n], '0cqw'], y: ['0cqh', ['25cqh', '30cqh', '-30cqh'][n], '0cqh'], scale: [1, 1.3, 0.85, 1] }}
-            transition={{ default: { duration: 13 + n * 4, repeat: Infinity, ease: 'easeInOut' }, backgroundColor: { duration: 1.5 } }} />
+          <div key={n} className="blob" style={{
+            left: ['-30cqw', '40cqw', '5cqw'][n], top: ['-30cqw', '-20cqw', '10cqh'][n],
+            '--tint': color, '--dx': ['28cqw', '-32cqw', '22cqw'][n],
+            '--dy': ['25cqh', '30cqh', '-30cqh'][n], animationDuration: (13 + n * 4) + 's'
+          } as React.CSSProperties} />
         ))}
       </motion.div>
       {(kind === 8 || kind === 4) && Array.from({ length: s.eco ? 10 : 40 }, (_, n) => {
         const a = n * 2.39996;
         return (
-          <motion.i key={n} className="star" animate={{ x: [0, `${Math.cos(a) * 70}cqw`], y: [0, `${Math.sin(a) * 70}cqh`], opacity: [0, 1] }}
-            transition={{ duration: kind === 8 ? 2 : 9, delay: (n * 0.755) % 2, repeat: Infinity, ease: 'easeIn' }} />
+          <i key={n} className="star" style={{
+            '--dx': Math.cos(a) * 70 + 'cqw', '--dy': Math.sin(a) * 70 + 'cqh',
+            animationDuration: kind === 8 ? '2s' : '9s', animationDelay: -(n * .755 % (kind === 8 ? 2 : 9)) + 's'
+          } as React.CSSProperties} />
         );
       })}
       {kind === 5 && Array.from({ length: s.eco ? 5 : 16 }, (_, n) => (
-        <motion.i key={n} className="float" style={{ left: `${(n * 61.8) % 100}%` }} animate={{ y: ['110cqh', '-20cqh'], rotate: [-20, 20] }}
-          transition={{ duration: 9 + (n % 5), delay: -n * 1.3, repeat: Infinity, ease: 'linear' }}>
+        <i key={n} className="float" style={{ left: (n * 61.8) % 100 + '%',
+          animationDuration: (9 + n % 5) + 's', animationDelay: -n * 1.3 + 's' }}>
           {mood.length ? mood[n % mood.length] : '🎵'}
-        </motion.i>
+        </i>
       ))}
 
       {kind === 10 && <Chat lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
-        <motion.div className="cover" animate={kind === 2 && state.playing ? { rotate: 360 } : { scale: state.playing ? [1, 1.03, 1] : 1 }}
-          transition={kind === 2 ? { duration: 4, repeat: Infinity, ease: 'linear' } : { duration: 1.2, repeat: Infinity }}>
+        <div className="cover">
           <motion.div className="pulse" style={{ scale: coverScale }}>{cover}</motion.div>
-        </motion.div>
+        </div>
       )}
 
-      {!s.eco && state.playing && [0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
+      {!s.eco && !reduced && !fast && state.playing && [0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
         <motion.i key={`${line}-${word}-${n}`} className="spark" initial={{ x: 0, y: 0, opacity: 0.9, scale: 1 }}
           animate={{ x: `${Math.cos(n * 0.449) * (18 + (n % 4) * 7)}cqh`, y: `${Math.sin(n * 0.449) * (14 + (n % 3) * 6)}cqh`, opacity: 0, scale: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }} />
@@ -219,7 +230,8 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
                   const sung = at <= word;
                   const on = at === word;
                   return (
-                    <motion.span key={k} initial={fast ? false : look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
+                    <motion.span key={k} className={kind === 4 && sung ? "drift" : undefined}
+                      style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={fast ? false : look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
                       {kind === 6
                         ? [...w].map((ch, i) => (
                           <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: on && !fast && state.playing ? i * Math.min(.035, .14 / w.length) : 0, duration: 0 }}>{ch}</motion.b>

@@ -40,7 +40,7 @@
 .big.k9 .glow { display:none }
 .big.k9 .line { font-size:11cqh; font-weight:900; text-shadow:-.6cqh 0 #ff1f6b, .6cqh 0 #14d9ff }
 .big.k9::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(#0000 0 4px,#0006 4px 6px) }
-.big .blob { position:absolute; width:90cqw; height:90cqw; border-radius:50%; filter:blur(9cqw); opacity:.75 }
+.big .blob { position:absolute; width:90cqw; height:90cqw; border-radius:50%; background:radial-gradient(closest-side,var(--tint) 22%,transparent); opacity:.86; animation:glow-drift 13s ease-in-out infinite }
 .big .spark { position:absolute; left:50%; top:50%; width:1.1cqh; height:1.1cqh; border-radius:50%; background:#fff; box-shadow:0 0 2cqh var(--art); pointer-events:none }
 .big .chat { position:absolute; top:10cqh; bottom:6cqh; left:calc(50% - 45cqh); width:90cqh; display:flex; flex-direction:column; justify-content:flex-end; gap:3.2cqh; font:500 4cqh -apple-system,"Segoe UI",sans-serif }
 .big .msg { position:relative; align-self:flex-start; max-width:78% }
@@ -64,7 +64,7 @@
 .big .side { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
 .big .chat { left:50%; transform:translateX(-50%); width:min(90cqh,88cqw); overflow:clip; padding:4cqh 3cqw; mask-image:linear-gradient(transparent,#000 12%) }
 .big .intro { position:absolute; inset:auto 8cqw 6cqh; text-align:center; font:600 3cqh/1.3 "Segoe UI",sans-serif; opacity:.72; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.big.eco .blob { filter:none; background-image:radial-gradient(closest-side,transparent,#080911); opacity:.24 }
+.big.eco .blob { opacity:.48 }
 .big.k0 .line { line-height:1.28 }
 .big.k2 .cover,.big.k3 .cover { max-width:38cqw; max-height:38cqw; top:50%; translate:0 -50% }
 .big.k2 .cover { padding:min(17cqh,10cqw) }
@@ -240,4 +240,34 @@
   .big.k2 .stage,.big.k3 .stage { top:39cqh; bottom:2cqh }
   .big.k2 .stage .side,.big.k3 .stage .side { font-size:min(2.4cqh,4cqw) }
   .big.k2 .cueArea,.big.k3 .cueArea { inset:23% 7% }
+}
+
+/* Native timelines preserve phase across pause/resume, even on a spinning sleeve. */
+.big .cover { animation:glow-breathe 2.4s ease-in-out infinite }
+.big.k2 .cover { animation:glow-disc 4s linear infinite }
+.big .star { animation:glow-star 2s ease-in infinite }
+.big .float { animation:glow-rise 9s linear infinite }
+.big.k4 .drift { animation:glow-hover 2s ease-in-out infinite }
+@keyframes glow-disc { to { transform:rotate(1turn) } }
+@keyframes glow-breathe { 50% { transform:scale(1.03) } }
+@keyframes glow-star {
+  0% { transform:translate(0,0) scale(.25); opacity:0 }
+  75% { opacity:.9 }
+  100% { transform:translate(var(--dx),var(--dy)); opacity:0 }
+}
+@keyframes glow-rise {
+  from { transform:translateY(110cqh) rotate(-20deg) }
+  to { transform:translateY(-20cqh) rotate(20deg) }
+}
+@keyframes glow-drift {
+  50% { transform:translate(var(--dx),var(--dy)) scale(1.3) }
+}
+@keyframes glow-hover {
+  50% { translate:0 max(-1.6cqh,-.12em); rotate:1.6deg }
+}
+.big.paused :is(.blob,.cover,.star,.float,.drift) { animation-play-state:paused }
+.big.eco :is(.star,.float) { display:none }
+.big.eco :is(.blob,.cover,.star,.float,.drift) { animation:none }
+@media (prefers-reduced-motion:reduce) {
+  .big :is(.blob,.cover,.star,.float,.drift) { animation:none!important }
 }

@@ -349,13 +349,23 @@ async function inspectBigScreen() {
       }
       check();
     })`);
-    if (!ok) throw Error('Screen check failed: ' + label);
+    if (!ok) {
+      const details = await view.executeJavaScript(`JSON.stringify({
+        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        meter: document.querySelector('.spectrum .bars')?.dataset.meter,
+        center: Array.from(document.querySelectorAll('.spectrum .bars i')).slice(30,34).map(i => i.style.transform)
+      })`);
+      throw Error('Screen check failed: ' + label + ' ' + details);
+    }
   }
   for (const [width, height] of [[640, 360], [320, 480]]) {
     await preview.executeJavaScript(`Object.assign(document.getElementById('hero').style,
       { width: '${width}px', height: '${height}px', maxHeight: 'none' }); true`);
-    for (const bigStyle of [2, 5, 6, 9, 11, 15, 20]) {
-      const payload = { ...fixture, settings: { ...core.DEFAULTS, big: true, bigStyle, size: 96, english: false } };
+    for (let bigStyle = 0; bigStyle < names.length; bigStyle++) {
+      if (bigStyle === 10) continue; // Chat has its own page and seek assertions below.
+      const single = [1, 8, 18].includes(bigStyle);
+      const lines = single ? [{ ms: 2000, text: 'Árvíztűrőmegszentségteleníthetetlenségeskedéseitekért' }] : fixture.lines;
+      const payload = { ...fixture, lines, settings: { ...core.DEFAULTS, big: true, bigStyle, size: 96, english: false } };
       preview.send('state', payload);
       await expectView(preview, `() => {
         const card = document.querySelectorAll('.screen-choices button');
@@ -387,21 +397,54 @@ async function inspectBigScreen() {
         live.textContent.includes('Árvíztűrő') && !live.textContent.includes('után');
     }`, 'bubble seek ' + width);
   }
+  // Hosted Windows sessions may inherit reduced motion. Exercise both settings
+  // inside the smoke-test renderers only, leaving the host preference intact.
+  const views = [preview, page];
+  for (const view of views) view.debugger.attach();
+  const emulateMotion = value => Promise.all(views.map(view =>
+    view.debugger.sendCommand('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-motion', value }]
+    })));
+  await emulateMotion('no-preference');
+  const vinyl = { ...sample, playing: true, updatedAt: Date.now(),
+    settings: { ...core.DEFAULTS, big: true, bigStyle: 2 } };
+  preview.send('state', vinyl);
+  await expectView(preview, `() => {
+    const sleeve = document.querySelector('#hero .k2 .cover');
+    return sleeve && getComputedStyle(sleeve).animationPlayState === 'running';
+  }`, 'spinning sleeve');
+  preview.send('state', { ...vinyl, playing: false });
+  await expectView(preview, `() => {
+    const layers = document.querySelectorAll('#hero .k2.paused .cover, #hero .k2.paused .blob');
+    return layers.length === 4 && Array.from(layers).every(node =>
+      getComputedStyle(node).animationPlayState === 'paused');
+  }`, 'freeze sleeve and background');
+  trace('sleeve and background pause verified');
   // Exercise the same IPC channel as the Windows audio helper in both bundles.
   const spectrum = { ...sample, playing: true, updatedAt: Date.now(),
     settings: { ...core.DEFAULTS, big: true, bigStyle: 19, beat: true } };
-  const views = [preview, page];
   const both = (predicate, label) => Promise.all(views.map(view =>
     expectView(view, predicate, label + (view === page ? ' overlay' : ' preview'))));
   for (const view of views) view.send('state', spectrum);
-  await both("() => document.querySelectorAll('.spectrum .bars i').length === 64", 'spectrum ready');
-  sendPulse('1.5', true);
-  sendPulse('0', true);
-  await both(`() => {
+  await both("() => document.querySelectorAll('.spectrum .bars[data-meter=live] i').length === 64", 'spectrum ready');
+  const hit = () => {
+    sendPulse('1.5', true);
+    sendPulse('0', true);
+  };
+  hit();
+  const pulses = setInterval(hit, 100);
+  try {
+    await both(`() => {
     const b = document.querySelectorAll('.spectrum .bars i');
     const height = i => parseFloat(b[i].style.transform.slice(7));
     return height(30) > .9 && height(30) <= 1 && height(30) === height(33) && height(31) < .1;
-  }`, 'mirrored pulse');
+    }`, 'mirrored pulse');
+  } finally { clearInterval(pulses); }
+  await emulateMotion('reduce');
+  await both("() => !!document.querySelector('.spectrum .bars[data-meter=idle]')", 'motion preference');
+  await emulateMotion('no-preference');
+  await both("() => !!document.querySelector('.spectrum .bars[data-meter=live]')", 'resume motion');
+  for (const view of views) view.debugger.detach();
   for (const view of views) view.send('state', { ...spectrum, playing: false });
   await both(`() => document.querySelector('.spectrum.paused') &&
     Array.from(document.querySelectorAll('.bars i')).every(i => i.style.transform === 'scaleY(0.06)' ||
@@ -416,7 +459,7 @@ async function inspectBigScreen() {
   page.send('state', snapshot());
   await expectView(preview, "() => !document.querySelector('#hero .big') && document.querySelectorAll('.card').length === 37", 'windowed gallery');
   await expectView(page, "() => !document.querySelector('#big .big') && !document.querySelector('#c').hidden", 'windowed canvas');
-  trace('preview fit verified 14; bubble page and seek verified 4; windowed mode restored');
+  trace('preview fit verified 40; bubble page and seek verified 4; windowed mode restored');
 }
 
 async function inspectMenu() {
