@@ -296,3 +296,89 @@
   .show:not(.cinema,.photo) .lines { inset-inline:max(7cqw,50cqw - 90cqh) }
   .big:not(.k2,.k3,.k6) .cueArea { inset-inline:max(8cqw,50cqw - 90cqh) }
 }
+
+/* The palette survives a Screen remount. Only a new cover changes these
+   values. Regular animation uses opacity and transforms on bounded layers. */
+@property --gl-primary { syntax:"<color>"; inherits:true; initial-value:#a855f7 }
+@property --gl-secondary { syntax:"<color>"; inherits:true; initial-value:#3b4cca }
+@property --gl-third { syntax:"<color>"; inherits:true; initial-value:#c2367a }
+.album-light { position:absolute; inset:0; overflow:hidden; pointer-events:none }
+@media (prefers-reduced-motion:no-preference) {
+  .album-light[data-blend=true] { transition:--gl-primary .75s ease,--gl-secondary .85s ease,--gl-third .95s ease }
+}
+.album-light .big {
+  --art:var(--gl-primary); --b:var(--gl-secondary); --c:var(--gl-third);
+  --ice:color-mix(in srgb,var(--art) 35%,white);
+  --ink:color-mix(in srgb,var(--art) 21%,#060711);
+  background-color:var(--ink);
+}
+.album-light .big.show { background-color:color-mix(in srgb,var(--art) 14%,#070810) }
+.album-light .big.editorial,.album-light .k6 .stage {
+  background:color-mix(in srgb,var(--art) 14%,#fff8ed);
+  --accent:color-mix(in srgb,var(--art) 36%,#2b1119);
+}
+.album-light .big.minimal { background:color-mix(in srgb,var(--art) 19%,#08090c); --accent:var(--ice) }
+.album-light .big.synth {
+  background:linear-gradient(var(--ink),color-mix(in srgb,var(--art) 39%,#210c2e) 57%,var(--ink) 70%);
+  --accent:color-mix(in srgb,var(--c) 31%,white)
+}
+.synth .sun { background:linear-gradient(var(--ice),var(--art) 53%,var(--b)) }
+.synth .grid-floor { background-image:linear-gradient(color-mix(in srgb,var(--ice) 40%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--ice) 40%,transparent) 1px,transparent 1px) }
+.duet.answer .phrase p { background:color-mix(in srgb,var(--art) 13%,white); --accent:color-mix(in srgb,var(--art) 38%,#130c2a) }
+.album-fx { position:absolute; inset:0; pointer-events:none; overflow:hidden }
+.album-fx .ribbon {
+  position:absolute; width:64cqw; height:37cqh; left:-15%; top:-13%;
+  border-radius:50%; rotate:-16deg; border-bottom:.24cqh solid var(--ice);
+  background:linear-gradient(transparent 46%,color-mix(in srgb,var(--art) 65%,transparent));
+  box-shadow:0 1.1cqh 2.8cqh color-mix(in srgb,var(--art) 62%,transparent);
+  animation:gl-flow 12s ease-in-out infinite alternate;
+}
+.album-fx .twin { inset:auto -17% -13% auto; rotate:164deg; animation-duration:16s; animation-delay:-8s }
+@keyframes gl-flow { from { transform:translate(-5%,0) scaleY(.88) } to { transform:translate(24%,9%) scaleY(1.16) } }
+.album-fx .cue-flare {
+  position:absolute; inset:0 auto 0 -24%; width:24%;
+  background:linear-gradient(90deg,transparent,var(--ice),transparent);
+  animation:gl-cross 1.1s cubic-bezier(.15,.55,.3,1) both;
+}
+@keyframes gl-cross { 0% { opacity:0; transform:skewX(-19deg) } 22% { opacity:.28 } 100% { opacity:0; transform:translateX(560%) skewX(-19deg) } }
+.big:is(.k2,.k8,.eclipse,.spectrum) .ribbon {
+  width:min(80cqh,84cqw); height:auto; aspect-ratio:1; top:50%; left:50%; translate:-50% -50%;
+  border:.19cqh solid color-mix(in srgb,var(--ice) 32%,transparent); border-top-color:var(--ice);
+  background:none; box-shadow:none; animation:gl-orbit 14s linear infinite;
+}
+.big:is(.k2,.k8,.eclipse,.spectrum) .twin { scale:1.13; rotate:70deg; animation-direction:reverse; animation-duration:22s }
+@keyframes gl-orbit { to { transform:rotate(1turn) } }
+.big:is(.k8,.eclipse,.spectrum) .cue-flare {
+  width:min(48cqh,55cqw); height:auto; aspect-ratio:1; top:50%; left:50%; translate:-50% -50%;
+  background:none; border:.32cqh solid var(--ice); border-radius:50%; animation:gl-wave .88s ease-out both;
+}
+@keyframes gl-wave { from { transform:scale(.75); opacity:.72 } to { transform:scale(2); opacity:0 } }
+.big:is(.k1,.k3,.k7,.k9,.stack,.prism) .ribbon {
+  border-radius:0; height:13cqh; rotate:-28deg; top:8%; left:-24%; border-bottom:.3cqh solid var(--ice);
+}
+.big:is(.k1,.k3,.k7,.k9,.stack,.prism) .twin { left:auto; top:auto; right:-20%; bottom:10%; animation-direction:alternate-reverse }
+.big:is(.k6,.minimal,.editorial,.synth,.prism) .ribbon { display:none }
+.big:is(.minimal,.editorial) .cue-flare { height:.36cqh; top:79%; background:var(--accent); animation-duration:.64s }
+.big.k4 .ribbon { height:64cqh; background:repeating-linear-gradient(102deg,transparent, color-mix(in srgb,var(--ice) 18%,transparent) 2%,transparent 7%); mask-image:linear-gradient(transparent,#000,transparent) }
+.big.k9 .cue-flare { animation-timing-function:steps(12); animation-duration:.42s }
+.big.k10 .msg[data-active=true] .bubble { box-shadow:inset 0 0 0 .11cqh #ffffff45,0 .7cqh 3cqh #0004,0 0 3cqh color-mix(in srgb,var(--art) 42%,transparent) }
+.big.k6 [data-singing=true]::after {
+  content:""; position:absolute; width:.075em; height:1em; right:-.12em; bottom:.1em;
+  background:var(--accent); animation:gl-cursor .88s steps(2) infinite;
+}
+@keyframes gl-cursor { 50% { opacity:.15 } }
+.big.k7 .line span:nth-child(3n+2) { color:var(--ice) }
+.big.k8 .line { text-shadow:0 0 .24em var(--art),0 .04em .14em #0009 }
+.big.k0 .line [data-singing=true],.big.k3 .line [data-singing=true] { text-shadow:0 .04em .1em #0009,0 0 .32em var(--art) }
+.cinema .sleeve img { animation:gl-camera 13s ease-in-out infinite alternate }
+@keyframes gl-camera { to { transform:scale(1.08) translate(-1%,1%) } }
+.photo .sleeve { animation:gl-photo 7s ease-in-out infinite alternate }
+@keyframes gl-photo { to { transform:translateY(-1.5cqh) rotate(4deg) } }
+.show .rail div { background:var(--accent) }
+.show:not(.editorial,.minimal) .lit { text-shadow:0 .05em .13em #09091480,0 0 .28em color-mix(in srgb,var(--art) 56%,transparent) }
+.big.paused .album-fx i,.big.paused .line span::after { animation-play-state:paused }
+.big.eco .line span::after,.big.eco .sleeve,.big.eco .sleeve img { animation:none }
+@media (prefers-reduced-motion:reduce) {
+  .big .album-fx,.big.k6 .line [data-singing=true]::after { display:none }
+  .big .sleeve,.big .sleeve img { animation:none }
+}

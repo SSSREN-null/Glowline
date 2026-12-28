@@ -317,21 +317,33 @@ async function inspectBigScreen() {
   const names = await page.executeJavaScript('BIG.NAMES.map(pair => pair[0])');
   if (names.length !== 21) throw Error('Expected 21 screen styles');
   for (let i = 0; i < names.length; i++) {
-    page.send('state', { ...sample, settings: { ...core.DEFAULTS, big: true, bigStyle: i } });
+    // Swap actual BGRA buffers on the same song. Test the final composited
+    // CSS base color, including styles with light paper and custom gradients.
+    for (const red of [true, false]) {
+    const cover = Buffer.alloc(256 * 256 * 4, Buffer.from(red ? [20, 32, 230, 255] : [230, 32, 20, 255])).toString('base64');
+    page.send('state', { ...sample, song: { ...sample.song, cover }, settings: { ...core.DEFAULTS, big: true, bigStyle: i } });
     const check = await page.executeJavaScript(`new Promise(resolve => {
       const start = performance.now();
       function read() {
         const root = document.querySelector('#big .big');
         const found = root && (root.classList.contains('k' + ${i}) ||
           (root.classList.contains('show') && root.querySelector('.mode-name')?.textContent === ${JSON.stringify(names[i])}));
-        if (found && root.querySelector('img') && root.querySelector('.line, .phrase, .bubble') && document.querySelector('#c').hidden) return resolve(true);
+        if (found && root.querySelector('img') && root.querySelector('.line, .phrase, .bubble') && document.querySelector('#c').hidden) {
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.fillStyle = getComputedStyle(root).backgroundColor;
+          ctx.fillRect(0,0,1,1);
+          const [r, , b] = ctx.getImageData(0,0,1,1).data;
+          if (${red} ? r > b + 5 : b > r + 5) return resolve(true);
+        }
         if (performance.now() - start > 1000) return resolve(false);
         setTimeout(read, 20);
       }
       read();
     })`);
-    if (!check) throw Error('Failed to display ' + names[i]);
+    if (!check) throw Error('Failed to display ' + names[i] + (red ? ' red' : ' blue'));
+    }
   }
+  trace('album palette verified red and blue ' + names.length * 2);
   trace('big screen styles verified ' + names.length);
 
   // The actual menu bundle must fit dense cues in both a narrow and a wide
@@ -541,6 +553,11 @@ async function inspectBigScreen() {
     expectView(view, predicate, label + (view === page ? ' overlay' : ' preview'))));
   for (const view of views) view.send('state', spectrum);
   await both("() => document.querySelectorAll('.spectrum .bars[data-meter=live] i').length === 64", 'spectrum ready');
+  await both(`() => {
+    const orbit = document.querySelector('.spectrum .album-fx .ribbon');
+    return orbit && getComputedStyle(orbit).animationName === 'gl-orbit' &&
+      getComputedStyle(orbit).animationPlayState === 'running';
+  }`, 'album orbit');
   const hit = () => {
     sendPulse('1.5', true);
     sendPulse('0', true);
@@ -555,6 +572,7 @@ async function inspectBigScreen() {
     }`, 'mirrored pulse');
   } finally { clearInterval(pulses); }
   await emulateMotion('reduce');
+  await both("() => !document.querySelector('.album-fx')", 'reduced motion scene cleanup');
   await both("() => !!document.querySelector('.spectrum .bars[data-meter=idle]')", 'motion preference');
   await emulateMotion('no-preference');
   await both("() => !!document.querySelector('.spectrum .bars[data-meter=live]')", 'resume motion');
@@ -567,6 +585,8 @@ async function inspectBigScreen() {
   await both("() => document.querySelectorAll('.spectrum.eco .bars i').length === 32", 'eco meter');
   sendPulse('1', true);
   await both("() => parseFloat(document.querySelectorAll('.spectrum .bars i')[15].style.transform.slice(7)) < .1", 'disabled meter');
+  await both("() => !document.querySelector('.album-fx')", 'eco scene cleanup');
+  trace('album motion verified in preview and overlay, including reduced motion and eco');
   trace('spectrum meter verified in preview and overlay; pause, eco and beat off');
   await preview.executeJavaScript("document.getElementById('hero').removeAttribute('style'); true");
   preview.send('state', snapshot());

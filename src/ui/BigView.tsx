@@ -12,16 +12,16 @@ const hidden = { opacity: 0, filter: 'blur(14px)' };
 
 const LOOKS: Look[] = [
   { from: { ...hidden, y: 30 }, to: (sung, on) => ({ ...fade(sung), y: on ? '-.09em' : '0em', scale: on ? 1.08 : 1, color: on ? '#ffebbd' : '#ffffff' }) },
-  { from: { ...hidden, scale: 3.2, rotate: -14 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
+  { from: { ...hidden, scale: 1.65, rotate: -7, y: 28 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0, y: 0 }) },
   { from: { ...hidden, x: 90, rotateY: 60 }, to: (sung, on) => ({ ...fade(sung), x: 0, rotateY: 0, scale: on ? 1.12 : 1 }) },
   { from: { ...hidden, rotateX: -90 }, to: (sung, on) => ({ ...fade(sung), rotateX: 0, y: on ? -10 : 0 }) },
   { from: { ...hidden, y: 90 }, to: sung => sung
     ? { opacity: 1, filter: 'blur(0px)', y: 0 }
     : { opacity: 0.52, filter: 'blur(.018em)', y: 20 } },
-  { from: { ...hidden, scale: 0.4 }, to: (sung, on) => ({ ...fade(sung), scale: on ? 1.25 : 1, y: on ? [0, -22, 0] : 0 }) },
+  { from: { ...hidden, scale: 0.4 }, to: (sung, on) => ({ ...fade(sung), scale: on ? 1.12 : 1, y: on ? [0, -12, 0] : 0 }) },
   { from: {}, to: () => ({}) },
   { from: { opacity: 0, y: '-70cqh', rotate: -40 }, to: (sung) => (sung ? { opacity: 1, y: 0, rotate: 0, scaleY: [1, 1, 0.6, 1.15, 1] } : { opacity: 0, y: '-70cqh', rotate: -40 }) },
-  { from: { ...hidden, scale: 0.02, rotate: 25 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
+  { from: { ...hidden, scale: 0.32, rotate: 12 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
   { from: { opacity: 0, x: -60, skewX: 45 }, to: (sung, on) => ({ opacity: sung ? 1 : 0.53, x: on ? [-30, 22, -12, 6, 0] : 0, skewX: on ? [35, -25, 12, 0] : 0 }) },
 ];
 const ONE_WORD = [1, 8];
@@ -114,7 +114,13 @@ function useArt(state: GlowState) {
       if (size === 256 && ((i / 4) % 2 || Math.floor(i / 1024) % 2)) continue;
       const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
       const bin = bins.get(key) ?? [0, 0, 0, 0, 0];
-      bins.set(key, [bin[0] + r, bin[1] + g, bin[2] + b, bin[3] + 1, bin[4] + 20 + Math.max(r, g, b) - Math.min(r, g, b)]);
+      // Reduce the influence of the black mat and white lettering on
+      // session thumbnails. A monochrome cover still keeps its own tone.
+      const peak = Math.max(r, g, b);
+      const chroma = peak - Math.min(r, g, b);
+      bin[0] += r; bin[1] += g; bin[2] += b; bin[3]++;
+      bin[4] += (peak < 28 ? 1 : 7) + chroma * 1.65;
+      bins.set(key, bin);
     }
     ctx.putImageData(image, 0, 0);
     const found: number[][] = [];
@@ -126,7 +132,7 @@ function useArt(state: GlowState) {
     // A one-color cover gets lighter and darker shades of that color.
     while (found.length < 3) found.push(found[0].map((v) => Math.round(found.length === 1 ? v * 0.55 : v + (255 - v) * 0.3)));
     return { url: canvas.toDataURL(), light: Math.max(...found.map(light)), colors: found.map(css) };
-  }, [cover, portrait, state.settings.color, state.settings.custom]);
+  }, [cover, cover ? null : portrait, state.settings.color, state.settings.custom]);
 }
 
 function LineBox({ text, settings, children }: { text: string; settings: Settings; children: React.ReactNode }) {
@@ -136,10 +142,16 @@ function LineBox({ text, settings, children }: { text: string; settings: Setting
 }
 
 export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
-  return <Screen key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />;
+  const art = useArt(state);
+  // Retain the palette layer across track changes so the outgoing colors
+  // can blend into the next sleeve, while all timed words reset immediately.
+  return <div className="album-light" data-blend={state.playing && !state.settings.eco}
+    style={{ '--gl-primary': art.colors[0], '--gl-secondary': art.colors[1], '--gl-third': art.colors[2] } as React.CSSProperties}>
+    <Screen art={art} key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />
+  </div>;
 }
 
-function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
+function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: GlowState; demo: boolean }) {
   const s = state.settings;
   const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   useLayoutEffect(() => {
@@ -186,7 +198,6 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const textScale = useTransform(beat, by(0.026));
   const kind = s.bigStyle;
   const { line, word, meter, typing, end } = useWord(state, demo);
-  const art = useArt(state);
   const index = kind >= 11 ? Math.max(0, line) : line;
   const text = state.lines[index]?.text?.trim() || '♪';
   const duration = CORE.cueEnd(state.lines, index, end)
@@ -203,17 +214,24 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : segment;
   const icons = kind === 5 ? segment.map(BIG.emojiFor) : [];
   const quick = CORE.fastCue(state.lines, line, true, end);
-  const instant = starts.length > 1 || quick || reduced || !state.playing;
+  const instant = starts.length > 1 || s.eco || quick || reduced || !state.playing;
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && start + k <= word);
 
-  if (kind >= 11) return <Stage end={end} segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
+  const shimmer = useTransform(beat, v => .36 + Math.min(1, Math.max(0, v)) * .42);
+  const scene = !s.eco && !reduced && (
+    <motion.div className="album-fx" aria-hidden="true" style={{ opacity: shimmer }}>
+      <i className="ribbon" /><i className="ribbon twin" />
+      {line >= 0 && !quick && state.playing && <i className="cue-flare" key={line} />}
+    </motion.div>
+  );
+  if (kind >= 11) return <Stage scene={scene} reduced={reduced} end={end} segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{d < 0 ? previous : upcoming}</p>;
 
   return (
-    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], '--veil': .16 + .52 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--veil': .16 + .52 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
-        {art.colors.map((color, n) => (
+        {['var(--art)', 'var(--b)', 'var(--c)'].map((color, n) => (
           <div key={n} className="blob" style={{
             left: ['-30cqw', '40cqw', '5cqw'][n], top: ['-30cqw', '-20cqw', '10cqh'][n],
             '--tint': color, '--dx': ['28cqw', '-32cqw', '22cqw'][n],
@@ -221,6 +239,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
           } as React.CSSProperties} />
         ))}
       </motion.div>
+      {scene}
       {(kind === 8 || kind === 4) && Array.from({ length: s.eco ? 10 : 40 }, (_, n) => {
         const a = n * 2.39996;
         return (
@@ -264,7 +283,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
                   const sung = at <= word;
                   const on = at === word;
                   if (kind === 6) return (
-                    <span key={k}><TypedWord text={w} visible={sung} reveal={on && !instant && !s.eco} /></span>
+                    <span key={k} data-singing={on}><TypedWord text={w} visible={sung} reveal={on && !instant && !s.eco} /></span>
                   );
                   const target = instant && kind === 5
                     ? { opacity: sung ? 1 : .4, scale: 1, y: 0, filter: 'blur(0px)' }
@@ -274,7 +293,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
                       ? { opacity: sung ? 1 : .4, x: 0, skewX: 0 }
                       : look.to(sung, on, k);
                   return (
-                    <motion.span key={k} className={kind === 4 && sung ? "drift" : undefined}
+                    <motion.span key={k} data-singing={on} className={kind === 4 && sung ? "drift" : undefined}
                       style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={instant ? false : look.from} animate={target} transition={instant ? { duration: .055 } : [5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
                       {w}
                       {kind === 5 && sung && icons[k] && (
