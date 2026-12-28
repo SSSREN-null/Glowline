@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 
 const spring = { type: 'spring', stiffness: 420, damping: 28 } as const;
 
-export function Chat({ lines, line, word }: { lines: Line[]; line: number; word: number }) {
-  const first = Math.max(0, line - 4);
+export function Chat({ lines, line, word, history = true }: { lines: Line[]; line: number; word: number; history?: boolean }) {
+  const first = Math.max(0, line - (history ? 4 : 0));
   const shown = lines.slice(first, line + 1).map((l, n) => ({ text: l.text, at: first + n })).filter((l) => l.text);
   return (
     <div className="chat">

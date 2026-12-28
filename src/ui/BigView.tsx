@@ -1,6 +1,6 @@
 // The big screen lyrics: React draws the words, Framer Motion moves them.
 import { AnimatePresence, motion, motionValue, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
-import { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
+import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { Stage } from './Stage';
 import { Chat } from './Chat';
 
@@ -58,7 +58,7 @@ function useArt(state: GlowState) {
     const n = CORE.accent(state.settings) || 0xa855f7;
     const own = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     const css = (c: number[]) => `rgb(${c.join()})`;
-    if (!pixels || !/^[a-zA-Z0-9+/]{49152}$/.test(pixels)) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
+    if (!pixels || pixels.length !== 49152 || /[^a-zA-Z0-9+/]/.test(pixels)) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
     const bytes = atob(pixels);
     const side = Math.round(Math.sqrt(bytes.length / 4));
     const canvas = document.createElement('canvas');
@@ -134,7 +134,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         </motion.i>
       ))}
 
-      {kind === 10 && <Chat lines={state.lines} line={line} word={word} />}
+      {kind === 10 && <Chat lines={state.lines} line={line} word={word} history={s.showNext} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
         <motion.div className="cover" animate={kind === 2 && state.playing ? { rotate: 360 } : { scale: state.playing ? [1, 1.03, 1] : 1 }}

@@ -145,6 +145,14 @@ function placeOverlay() {
   }
   if (hidden) overlay.hide();
   else if (!overlay.isVisible()) overlay.showInactive();
+  // Keep the editor reachable above the non-interactive full-screen layer.
+  if (menu && menu.isVisible() && !menu.isMinimized()) {
+    const above = big && !hidden;
+    if (menu.isAlwaysOnTop() !== above) {
+      menu.setAlwaysOnTop(above, above ? 'screen-saver' : 'normal');
+      if (above) menu.moveTop();
+    }
+  }
 }
 
 const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
@@ -166,6 +174,7 @@ function showMenu() {
   if (menu) {
     if (menu.isMinimized()) menu.restore();
     menu.show();
+    placeOverlay();
     menu.focus();
     return;
   }
@@ -179,7 +188,7 @@ function showMenu() {
   menu.setMenu(null);
   menu.webContents.on('console-message', (e) => trace(`menu console: ${e.message}`));
   menu.loadFile(page('menu.html'));
-  menu.once('ready-to-show', () => { menu.show(); broadcast(); });
+  menu.once('ready-to-show', () => { menu.show(); placeOverlay(); broadcast(); });
   menu.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   menu.webContents.on('will-navigate', (e) => e.preventDefault());
   // Closing only destroys the window; Glowline stays next to the clock.
@@ -284,9 +293,41 @@ ipcMain.on('profile', () => {
 ipcMain.handle('lrc', (_e, text) => typeof text === 'string' && text.length < 2_000_000 && player.loadLocal(text));
 
 /** Smoke test: reports what the settings window rendered and saves a screenshot of it. */
+// Exercise the packaged React overlay with local fixtures, never the user's player.
+async function inspectBigScreen() {
+  const page = overlay.webContents;
+  const sample = {
+    ...snapshot(), hidden: false, playing: false, position: 2350, updatedAt: Date.now(),
+    correction: 0, duration: 10000, captionOnly: false,
+    song: { title: 'Preview', artist: 'Glowline', album: '', apple: false, portrait: null, cover: null },
+    lines: [{ ms: 0, text: 'Intro' }, { ms: 2000, text: 'Blue light over the city' }, { ms: 5000, text: 'Next' }],
+  };
+  const names = await page.executeJavaScript('BIG.NAMES.map(pair => pair[0])');
+  if (names.length !== 21) throw Error('Expected 21 screen styles');
+  for (let i = 0; i < names.length; i++) {
+    page.send('state', { ...sample, settings: { ...core.DEFAULTS, big: true, bigStyle: i } });
+    const check = await page.executeJavaScript(`new Promise(resolve => {
+      const start = performance.now();
+      function read() {
+        const root = document.querySelector('#big .big');
+        const found = root && (root.classList.contains('k' + ${i}) ||
+          (root.classList.contains('show') && root.querySelector('.mode-name')?.textContent === ${JSON.stringify(names[i])}));
+        if (found && root.querySelector('.line, .phrase, .bubble') && document.querySelector('#c').hidden) return resolve(true);
+        if (performance.now() - start > 1000) return resolve(false);
+        setTimeout(read, 20);
+      }
+      read();
+    })`);
+    if (!check) throw Error('Failed to display ' + names[i]);
+  }
+  page.send('state', snapshot());
+  trace('big screen styles verified ' + names.length);
+}
+
 async function inspectMenu() {
   try {
     const cards = await menu.webContents.executeJavaScript("document.querySelectorAll('.card').length");
+    await inspectBigScreen();
     trace(`menu cards ${cards}`);
     if (process.env.GLOW_SHOT) fs.writeFileSync(process.env.GLOW_SHOT, (await menu.webContents.capturePage()).toPNG());
   } catch (e) {
@@ -330,8 +371,10 @@ app.whenReady().then(() => {
   for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, placeOverlay);
   // Messages mode uses a different window shape once lyrics arrive.
   setInterval(placeOverlay, 500);
-  if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
-  else player.update('none');
+  if (!process.argv.includes('--smoke-test')) {
+    if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
+    else player.update('none');
+  }
   console.log(`Glowline ${app.getVersion()} started with ${DATA.STYLES.length} styles`);
   if (process.argv.includes('--smoke-test')) setTimeout(async () => { await inspectMenu(); trace('quitting'); app.quit(); }, 6000);
 });

@@ -9,6 +9,9 @@ import { Panel } from './Panel';
 import { Player } from './Player';
 import { tr, word } from './text';
 
+const MARKS = ['Aa','A!','◉','≋','✧','☺','A_','⇣','✴','Z̸','◌','▣','◒','☼','Aa','“”','◭','◩','☰','▥','—'];
+const TONES = ['#8057bd','#bb4141','#287775','#157b97','#437caa','#b35e8c','#9e8159','#a76927','#3f46ae','#a92468','#177dd4','#6445a4','#986544','#ad3875','#af6e50','#5357bb','#734abd','#be795e','#296e71','#347983','#555761'];
+
 const FILTERS = [['All', 'Mind'], ['Subtle', 'Finom'], ['Motion', 'Mozgás'], ['Glow', 'Fények'], ['Favorites', 'Kedvencek']];
 
 function App({ initial }: { initial: GlowState }) {
@@ -33,6 +36,10 @@ function App({ initial }: { initial: GlowState }) {
   }, []);
   const toggleFavorite = (id: number) => set({ favorites: s.favorites ^ (1n << BigInt(id)) });
   const step = (dir: 1 | -1) => {
+    if (s.big) {
+      set({ bigStyle: (s.bigStyle + dir + BIG.NAMES.length) % BIG.NAMES.length });
+      return;
+    }
     if (!ids.length) return;
     const at = ids.indexOf(s.style);
     set({ style: ids[at < 0 ? (dir > 0 ? 0 : ids.length - 1) : (at + dir + ids.length) % ids.length] });
@@ -42,16 +49,17 @@ function App({ initial }: { initial: GlowState }) {
   useEffect(() => { glow.onMaximized(setMaximized); }, []);
   useEffect(() => { document.getElementById('root')!.classList.toggle('maximized', maximized); }, [maximized]);
   useEffect(() => {
+    if (s.big) return;
     const scene = new SCENE.Scene();
     return animate((at) => drawPreview(preview.current!, scene, latest.current, at));
-  }, []);
+  }, [s.big]);
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       if ((e.target as Element).matches('input, select')) return;
       if (e.key === 'ArrowLeft') step(-1);
       else if (e.key === 'ArrowRight') step(1);
-      else if (e.key.toLowerCase() === 'f') toggleFavorite(s.style);
-      else if (e.key.toLowerCase() === 'm') set({ style: 36 });
+      else if (e.key.toLowerCase() === 'f' && !s.big) toggleFavorite(s.style);
+      else if (e.key.toLowerCase() === 'm') set({ style: 36, big: false });
       else if (e.key === 'Home') document.getElementById('left')!.scrollTop = 0;
     };
     const over = (e: DragEvent) => e.preventDefault();
@@ -90,18 +98,30 @@ function App({ initial }: { initial: GlowState }) {
       </header>
       <main>
         <motion.section id="left" layoutScroll>
-          <div id="hero">
+          <div id="hero" className={s.big ? "wide" : ""}>
             <canvas ref={preview} id="preview" />
             {s.big && <BigView state={state.lines.length ? state : sample} demo={!state.lines.length} />}
             <button className="step" id="prev" aria-label="Previous" onClick={() => step(-1)}>‹</button>
             <button className="step" id="next" aria-label="Next" onClick={() => step(1)}>›</button>
-            <AnimatePresence mode="wait">
+            {!s.big && <AnimatePresence mode="wait">
               <motion.div id="caption" key={s.style} initial={{ x: -16, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0 }}>
                 <b>{word(s.english, DATA.STYLES[s.style])}</b> <span>{word(s.english, DATA.NOTES[s.style])}</span>
               </motion.div>
-            </AnimatePresence>
+            </AnimatePresence>}
           </div>
           <Player state={state} />
+          {s.big ? <>
+            <div className="big-nav"><strong>{t('Big screen', 'Nagy képernyő')} · {BIG.NAMES[s.bigStyle][s.english ? 0 : 1]}</strong>
+              <small>{String(s.bigStyle + 1).padStart(2, '0')} / {BIG.NAMES.length}　← →</small>
+            </div>
+            <div className="screen-choices">
+              {BIG.NAMES.map(([en, hu], n) => <button key={en} aria-pressed={s.bigStyle === n}
+                style={{ '--tone': TONES[n] } as React.CSSProperties}
+                onClick={() => { set({ bigStyle: n }); document.getElementById('left')?.scrollTo({ top: 0, behavior: s.eco ? 'auto' : 'smooth' }); }}>
+                <small>{String(n + 1).padStart(2, '0')}</small><i aria-hidden>{MARKS[n]}</i><b>{t(en, hu)}</b>
+              </button>)}
+            </div>
+          </> : <>
           <nav id="filters">
             {FILTERS.map(([en, hu], i) => (
               <button key={en} className={filter === i ? 'active' : ''} onClick={() => setFilter(i)}>
@@ -111,6 +131,7 @@ function App({ initial }: { initial: GlowState }) {
             ))}
           </nav>
           <Gallery ids={ids} settings={s} onSelect={(style) => set({ style })} onFavorite={toggleFavorite} />
+          </>}
         </motion.section>
         <Panel settings={s} hidden={state.hidden} set={set} />
       </main>

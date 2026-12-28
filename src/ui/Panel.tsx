@@ -36,19 +36,16 @@ export function Panel({ settings: s, hidden, set }: Props) {
         <button className={s.big ? 'on' : ''} onClick={() => set({ big: true })}>{t('Big screen', 'Nagy képernyő')}</button>
       </div>
       <h2>{t('Big screen style', 'Nagy képernyős stílus')}</h2>
-      <div className="row">
-        {BIG.NAMES.map(([en, hu], i) => (
-          <motion.button key={en} whileTap={{ scale: 0.93 }} className={s.bigStyle === i ? 'on' : ''}
-            onClick={() => set({ bigStyle: i, big: true })}>
-            {t(en, hu)}
-          </motion.button>
-        ))}
-      </div>
+      <select className="screen-select" aria-label={t('Big screen style','Nagy képernyős stílus')} value={s.bigStyle}
+        onChange={e => set({ bigStyle: Number(e.target.value), big: true })}>
+        {BIG.NAMES.map(([en, hu], i) => <option key={en} value={i}>{String(i + 1).padStart(2, '0')} · {t(en, hu)}</option>)}
+      </select>
+      {s.big && <button className="screen-select" onClick={() => glow.hideMenu()}>{t('View full screen', 'Teljes képernyő')} ↗</button>}
 
       <h2>{t('Lyrics', 'Felirat')}</h2>
       {toggle(t('Lyrics on the desktop', 'Felirat az asztalon'), !hidden, () => glow.toggleHidden())}
       {toggle(
-        s.style === 36 ? t('Message history', 'Korábbi üzenetek') : t('Previous and next line', 'Előző és következő sor'),
+        (s.big ? s.bigStyle === 10 : s.style === 36) ? t('Message history', 'Korábbi üzenetek') : t('Previous and next line', 'Előző és következő sor'),
         s.showNext, () => set({ showNext: !s.showNext }),
       )}
       {toggle(t('Dark background', 'Sötét háttér a szöveg mögött'), s.background, () => set({ background: !s.background }))}

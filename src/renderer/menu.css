@@ -62,3 +62,23 @@ select { width:100% }
 .icon { flex:0 0 40px !important; height:40px; padding:2px !important }
 .icon img { width:100%; height:100% }
 .note { color:var(--dim); font-size:12px; line-height:1.5 }
+
+#hero .big { pointer-events:none }
+#hero .step { z-index:6 }
+#hero.wide { height:auto; aspect-ratio:16/9; min-height:225px; max-height:58vh }
+#hero.wide #preview { display:none }
+.big-nav { display:flex; align-items:center; justify-content:space-between; margin:14px 0 6px; gap:1em }
+.big-nav strong { font-size:17px }
+.big-nav small { color:#b5aecb; font-variant-numeric:tabular-nums }
+#panel .screen-select { width:100%; padding:9px; margin:0 0 3px }
+.screen-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(174px,1fr)); gap:12px; padding:4px 2px 22px }
+.screen-choices button { position:relative; isolation:isolate; overflow:hidden; padding:12px; text-align:left; height:112px; border-radius:14px; background:radial-gradient(ellipse at 86% 16%,var(--tone),transparent 74%),#10121e; border:1px solid #ffffff20; transition:transform .2s,border-color .2s }
+.screen-choices button:hover { transform:translateY(-2px); border-color:#c3b4ff }
+.screen-choices button[aria-pressed=true] { border-color:white; box-shadow:0 0 0 2px #aa86ff }
+.screen-choices b { font-size:15px; position:absolute; bottom:11px; left:13px; text-shadow:0 1px 5px #000 }
+.screen-choices small { position:absolute; left:13px; top:10px; font-size:11px; font-weight:700; letter-spacing:.1em; opacity:.87 }
+.screen-choices i { position:absolute; top:3px; right:14px; font-size:58px; font-family:Georgia,"Segoe UI Symbol",serif; font-weight:500; opacity:.84; transition:rotate .4s,scale .45s }
+.screen-choices button:hover i { rotate:-7deg; scale:1.12 }
+.screen-choices button:nth-child(3n) i { font-style:normal }
+.screen-choices button[aria-pressed=true] small::after { content:'  ✓' }
+.screen-choices button:focus-visible { outline:2px solid white; outline-offset:2px }
