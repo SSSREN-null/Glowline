@@ -319,7 +319,8 @@
 }
 .album-light .big.minimal { background:color-mix(in srgb,var(--art) 19%,#08090c); --accent:var(--ice) }
 .album-light .big.synth {
-  background:linear-gradient(var(--ink),color-mix(in srgb,var(--art) 39%,#210c2e) 57%,var(--ink) 70%);
+  background-color:var(--ink);
+  background-image:linear-gradient(transparent,color-mix(in srgb,var(--art) 39%,#210c2e) 57%,transparent 70%);
   --accent:color-mix(in srgb,var(--c) 31%,white)
 }
 .synth .sun { background:linear-gradient(var(--ice),var(--art) 53%,var(--b)) }
