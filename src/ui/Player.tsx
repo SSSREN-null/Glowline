@@ -42,7 +42,7 @@ export function Player({ state }: { state: GlowState }) {
 
   return (
     <div id="player">
-      <Cover pixels={song.portrait?.pixels ?? song.cover} round={!song.portrait} />
+      <Cover pixels={song.cover ?? song.portrait?.pixels ?? null} round={Boolean(song.cover) || !song.portrait} />
       <div id="meta">
         <div id="source">{`${song.apple ? 'APPLE MUSIC' : 'SPOTIFY'}   /   ${status}${local ? '   /   .lrc' : ''}`}</div>
         <AnimatePresence mode="wait">

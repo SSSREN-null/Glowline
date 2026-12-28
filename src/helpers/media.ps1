@@ -33,12 +33,14 @@ function Read-Cover($thumb) {
         Add-Type -AssemblyName System.Drawing
         $streamType=[Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage.Streams,ContentType=WindowsRuntime]
         $stream=Await ($thumb.OpenReadAsync()) $streamType
-        if ($stream.Size -le 0 -or $stream.Size -gt 5242880) {return}
-        $reader=[Windows.Storage.Streams.DataReader,Windows.Storage.Streams,ContentType=WindowsRuntime]::new($stream.GetInputStreamAt(0))
-        $size=Await ($reader.LoadAsync([uint32]$stream.Size)) ([uint32])
-        $data=New-Object byte[] $size
-        $reader.ReadBytes($data)
-        $memory=[System.IO.MemoryStream]::new($data)
+        # PowerShell sees the WinRT stream as a bare COM object, so its methods are reached through .NET.
+        $inputType=[Windows.Storage.Streams.IInputStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+        $method=[System.IO.WindowsRuntimeStreamExtensions].GetMethod('AsStreamForRead',[Type[]]@($inputType))
+        $net=$method.Invoke($null,[object[]]@($stream))
+        $memory=[System.IO.MemoryStream]::new()
+        $net.CopyTo($memory)
+        if ($memory.Length -le 0 -or $memory.Length -gt 5242880) {return}
+        $memory.Position=0
         $image=[Drawing.Image]::FromStream($memory)
         $bmp=[Drawing.Bitmap]::new(96,96)
         $g=[Drawing.Graphics]::FromImage($bmp)
@@ -51,7 +53,7 @@ function Read-Cover($thumb) {
         $bmp.UnlockBits($lock)
         [Convert]::ToBase64String($rgba)
     } catch {return} finally {
-        foreach ($o in @($g,$bmp,$image,$memory,$reader,$stream)) {if ($o) {try {$o.Dispose()} catch {}}}
+        foreach ($o in @($g,$bmp,$image,$memory,$net,$stream)) {if ($o) {try {$o.Dispose()} catch {}}}
     }
 }
 $coverKey=''
