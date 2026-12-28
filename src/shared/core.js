@@ -92,22 +92,40 @@ function lyricAt(lines, now) {
   const line = lo - 1;
   if (line < 0) return { line, word: 0 };
   const { text, ms } = lines[line];
-  const progress = wordProgress(text, ms, lines[lo]?.ms ?? ms + 5000, now);
-  const word = progress.findIndex(p => p < 1);
-  return { line, word: word < 0 ? Math.max(0, progress.length - 1) : word };
+  const { offsets, lengths } = wordTiming(text, ms, lines[lo]?.ms ?? ms + 5000);
+  let left = 0, right = Math.max(0, lengths.length - 1);
+  while (left < right) {
+    const mid = (left + right) >>> 1;
+    if ((now - ms - offsets[mid]) / lengths[mid] < 1) right = mid;
+    else left = mid + 1;
+  }
+  return { line, word: left };
 }
 
-function wordProgress(text, start, next, now) {
+// The render clock revisits one phrase many times. Keep precisely one timing
+// table and invalidate it on text or boundary edits, including live LRC edits.
+let lastTiming;
+function wordTiming(text, start, next) {
+  if (lastTiming && lastTiming.text === text && lastTiming.start === start && lastTiming.next === next)
+    return lastTiming;
   const weights = text.split(/\s+/).filter(Boolean).map((w) => [...w].length + 2);
   const total = weights.reduce((a, b) => a + b, 0);
   const span = Math.max(1, Math.min(next - start, weights.length * 800)) * 0.9;
   let before = 0;
-  return weights.map((w) => {
+  const offsets = [], lengths = [];
+  for (const w of weights) {
     const len = (span * w) / total;
-    const p = clamp((now - start - before) / len, 0, 1);
+    offsets.push(before);
+    lengths.push(len);
     before += len;
-    return p;
-  });
+  }
+  lastTiming = { text, start, next, offsets, lengths };
+  return lastTiming;
+}
+
+function wordProgress(text, start, next, now) {
+  const { offsets, lengths } = wordTiming(text, start, next);
+  return lengths.map((len, i) => clamp((now - start - offsets[i]) / len, 0, 1));
 }
 
 // Spread small corrections over a second so a word never animates backwards.

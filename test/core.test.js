@@ -119,3 +119,20 @@ test('typing only appears before a real upcoming cue during playback', () => {
   assert.equal(core.bubbleTyping(lines, 1, 9200, true), false);
   assert.equal(core.bubbleTyping(lines, 2, 9300, true), false);
 });
+
+test('word lookup follows painted progress on seeks, live edits and repeating timestamps', () => {
+  const lines = [{ ms: 100, text: 'skip' }, { ms: 100, text: '' }, { ms: 3000, text: 'end' }];
+  for (const text of ['', 'Árvíz 🌙 tükör', 'one', 'a bb ccc '.repeat(60)]) {
+    lines[1].text = text;
+    for (const next of [3000, 480, 1000]) {
+      lines[2].ms = next;
+      for (let now = next - 1; now >= 100; now -= 7) {
+        const progress = core.wordProgress(text, 100, next, now);
+        const first = progress.findIndex(p => p < 1);
+        assert.deepStrictEqual(core.lyricAt(lines, now), {
+          line: 1, word: first < 0 ? Math.max(0, progress.length - 1) : first
+        });
+      }
+    }
+  }
+});

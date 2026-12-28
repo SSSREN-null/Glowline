@@ -25,6 +25,17 @@ const LOOKS: Look[] = [
   { from: { opacity: 0, x: -60, skewX: 45 }, to: (sung, on) => ({ opacity: sung ? 1 : 0.3, x: on ? [-30, 22, -12, 6, 0] : 0, skewX: on ? [35, -25, 12, 0] : 0 }) },
 ];
 const ONE_WORD = [1, 8];
+const clusters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// Keep future words in the layout. Only the current word needs glyph nodes.
+// Very long tokens and quick cues appear in one step without a reveal queue.
+function TypedWord({ text, visible, reveal }: { text: string; visible: boolean; reveal: boolean }) {
+  if (!visible) return <b style={{ visibility: 'hidden' }}>{text}</b>;
+  if (!reveal || text.length > 48) return <>{text}</>;
+  const glyphs = Array.from(clusters.segment(text), item => item.segment);
+  const step = Math.min(32, 125 / glyphs.length);
+  return <>{glyphs.map((ch, i) => <b className="glyph" key={i} style={{ animationDelay: i * step + 'ms' }}>{ch}</b>)}</>;
+}
 
 // Each renderer installs one IPC listener. A stalled helper must not leave
 // the cover zoomed or a peak stuck on the screen.
@@ -170,7 +181,8 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const look = LOOKS[kind] ?? LOOKS[0];
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : words;
   const icons = kind === 5 ? words.map(BIG.emojiFor) : [];
-  const fast = CORE.fastCue(state.lines, line, ONE_WORD.includes(kind));
+  const quick = CORE.fastCue(state.lines, line, true);
+  const instant = quick || reduced || !state.playing;
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
 
   if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
@@ -212,7 +224,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         </div>
       )}
 
-      {!s.eco && !reduced && !fast && state.playing && [0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
+      {!s.eco && !reduced && !quick && state.playing && [0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
         <motion.i key={`${line}-${word}-${n}`} className="spark" initial={{ x: 0, y: 0, opacity: 0.9, scale: 1 }}
           animate={{ x: `${Math.cos(n * 0.449) * (18 + (n % 4) * 7)}cqh`, y: `${Math.sin(n * 0.449) * (14 + (n % 3) * 6)}cqh`, opacity: 0, scale: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }} />
@@ -222,23 +234,29 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         <div className="cueArea">
           <AnimatePresence>
             <motion.div key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="cueLayer"
-              initial={fast ? false : { y: kind === 3 ? '4cqh' : '1.6cqh' }} animate={{ y: '0cqh' }}
-              exit={{ opacity: 0, y: '-2cqh', transition: { duration: fast ? 0.04 : 0.14 } }}>
+              initial={instant ? false : { y: kind === 3 ? '4cqh' : '1.6cqh' }} animate={{ y: '0cqh' }}
+              exit={{ opacity: 0, y: '-2cqh', transition: { duration: instant ? 0.04 : 0.14 } }}>
               <LineBox text={shown.join(' ')} settings={s}>
                 {shown.map((w, k) => {
                   const at = ONE_WORD.includes(kind) ? word : k;
                   const sung = at <= word;
                   const on = at === word;
+                  if (kind === 6) return (
+                    <span key={k}><TypedWord text={w} visible={sung} reveal={on && !instant && !s.eco} /></span>
+                  );
+                  const target = instant && kind === 5
+                    ? { opacity: sung ? 1 : .4, scale: 1, y: 0, filter: 'blur(0px)' }
+                    : instant && kind === 7
+                    ? { opacity: sung ? 1 : .35, y: 0, rotate: 0, scaleY: 1 }
+                    : instant && kind === 9
+                      ? { opacity: sung ? 1 : .4, x: 0, skewX: 0 }
+                      : look.to(sung, on, k);
                   return (
                     <motion.span key={k} className={kind === 4 && sung ? "drift" : undefined}
-                      style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={fast ? false : look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
-                      {kind === 6
-                        ? [...w].map((ch, i) => (
-                          <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: on && !fast && state.playing ? i * Math.min(.035, .14 / w.length) : 0, duration: 0 }}>{ch}</motion.b>
-                        ))
-                        : w}
+                      style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={instant ? false : look.from} animate={target} transition={instant ? { duration: .055 } : [5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
+                      {w}
                       {kind === 5 && sung && icons[k] && (
-                        <motion.em initial={{ scale: 0, y: 30 }} animate={{ scale: on ? 1.4 : 1, y: 0, rotate: [-8, 8, 0] }} transition={{ duration: 0.5 }}>{icons[k]}</motion.em>
+                        <motion.em initial={instant ? false : { scale: 0, y: 30 }} animate={{ scale: on && !instant ? 1.4 : 1, y: 0, rotate: instant ? 0 : [-8, 8, 0] }} transition={{ duration: instant ? .055 : .5 }}>{icons[k]}</motion.em>
                       )}
                     </motion.span>
                   );

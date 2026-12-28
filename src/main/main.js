@@ -406,6 +406,30 @@ async function inspectBigScreen() {
       features: [{ name: 'prefers-reduced-motion', value }]
     })));
   await emulateMotion('no-preference');
+  const typewriter = { ...sample, playing: true, position: 0, updatedAt: Date.now(),
+    settings: { ...core.DEFAULTS, big: true, bigStyle: 6 },
+    lines: [{ ms: 0, text: 'a\u0301👩‍💻 következő' }, { ms: 9000, text: 'Vége' }] };
+  // Give the active cluster a deterministic time origin on slow CI machines.
+  typewriter.updatedAt += 3000;
+  preview.send('state', typewriter);
+  await expectView(preview, `() => {
+    const glyphs = document.querySelectorAll('#hero .k6 .glyph');
+    return glyphs.length === 2 && glyphs[1].textContent === '👩‍💻';
+  }`, 'typewriter graphemes');
+  const quick = { ...typewriter, position: 290,
+    lines: [{ ms: 0, text: 'egy két három négy' }, { ms: 300, text: 'Vége' }] };
+  preview.send('state', quick);
+  await expectView(preview, `() => {
+    const words = document.querySelectorAll('#hero .k6 .line > span');
+    return words.length === 4 && words[3].textContent === 'négy' &&
+      !document.querySelector('#hero .k6 .line b');
+  }`, 'instant fast words');
+  preview.send('state', { ...quick, playing: false, position: 0 });
+  await expectView(preview, `() => {
+    const future = document.querySelectorAll('#hero .k6 .line b');
+    return future.length === 3 && Array.from(future).every(b => getComputedStyle(b).visibility === 'hidden');
+  }`, 'typewriter rewind');
+  trace('typewriter graphemes, quick words and rewind verified');
   const vinyl = { ...sample, playing: true, updatedAt: Date.now(),
     settings: { ...core.DEFAULTS, big: true, bigStyle: 2 } };
   preview.send('state', vinyl);
