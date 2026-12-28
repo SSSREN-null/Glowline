@@ -389,6 +389,29 @@ async function inspectBigScreen() {
           Array.from(p.children).every(span => span.offsetWidth <= box.clientWidth + 1);
       }`, 'fit ' + width + 'x' + height + ' ' + names[bigStyle]);
     }
+    // Same line, three clock positions. Verify a real page change without
+    // shrinking a paragraph to fit or restarting the word clock on rewind.
+    const paragraph = 'Kezdet ' + 'hosszú sorok között a felirat olvasható marad, '.repeat(10) + 'Befejezés';
+    for (const bigStyle of [6, 11]) {
+      const reading = { ...sample, duration: 10000,
+        lines: [{ ms: 0, text: paragraph }, { ms: 10000, text: 'Outro' }],
+        settings: { ...core.DEFAULTS, big: true, bigStyle, size: 72, english: width === 640 } };
+      for (const position of [0, 9900, 0]) {
+        preview.send('state', { ...reading, position });
+        await expectView(preview, `() => {
+          const nodes = document.querySelectorAll('#hero .lineBox p, #hero .phrase p');
+          if (nodes.length !== 1) return false;
+          const p = nodes[0];
+          const active = ${position} ? 'Befejezés' : 'Kezdet';
+          const selected = ${bigStyle} === 6
+            ? Array.from(p.children).filter(el => !el.querySelector('b')).pop()
+            : p.querySelector('.lit');
+          return selected?.textContent === active && p.children.length < 24 &&
+            parseFloat(getComputedStyle(p).fontSize) >= 9 &&
+            p.offsetHeight <= p.parentElement.clientHeight + 1;
+        }`, 'paragraph ' + width + ' ' + names[bigStyle] + ' ' + position);
+      }
+    }
     const chat = { ...fixture, position: 2329, settings: { ...core.DEFAULTS,
       big: true, bigStyle: 10, english: false, size: 96, align: 2, themed: true } };
     preview.send('state', chat);
@@ -495,6 +518,7 @@ async function inspectBigScreen() {
   page.send('state', snapshot());
   await expectView(preview, "() => !document.querySelector('#hero .big') && document.querySelectorAll('.card').length === 37", 'windowed gallery');
   await expectView(page, "() => !document.querySelector('#big .big') && !document.querySelector('#c').hidden", 'windowed canvas');
+  trace('long lyric page transitions, size and rewind verified 18');
   trace('preview fit verified 60; white cover and ultrawide verified; bubble page and seek verified 6; windowed mode restored');
 }
 

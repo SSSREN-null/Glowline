@@ -179,18 +179,28 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const kind = s.bigStyle;
   const { line, word, meter, typing } = useWord(state, demo);
   const art = useArt(state);
-  const text = state.lines[line]?.text?.trim() || '♪';
-  const words = text.split(/\s+/).filter(Boolean);
+  const index = kind >= 11 ? Math.max(0, line) : line;
+  const text = state.lines[index]?.text?.trim() || '♪';
+  const duration = (state.lines[index + 1]?.ms ?? (state.duration || (state.lines[index]?.ms ?? 0) + 5000))
+    - (state.lines[index]?.ms ?? 0);
+  const words = useMemo(() => text.split(/\s+/), [text]);
+  const starts = useMemo(() => ONE_WORD.includes(kind) || kind === 10 || kind === 18
+    ? [0] : CORE.phrasePages(words, duration), [words, duration, kind]);
+  const page = Math.max(0, starts.findIndex((_, i) => (starts[i + 1] ?? Infinity) > word));
+  const start = starts[page];
+  const segment = words.slice(start, starts[page + 1]);
+  const previous = page ? words.slice(starts[page - 1], start).join(' ') : state.lines[index - 1]?.text;
+  const upcoming = page + 1 < starts.length ? words.slice(starts[page + 1], starts[page + 2]).join(' ') : state.lines[index + 1]?.text;
   const look = LOOKS[kind] ?? LOOKS[0];
-  const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : words;
-  const icons = kind === 5 ? words.map(BIG.emojiFor) : [];
+  const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : segment;
+  const icons = kind === 5 ? segment.map(BIG.emojiFor) : [];
   const quick = CORE.fastCue(state.lines, line, true);
-  const instant = quick || reduced || !state.playing;
-  const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
+  const instant = starts.length > 1 || quick || reduced || !state.playing;
+  const mood = icons.filter((icon, k): icon is string => Boolean(icon) && start + k <= word);
 
-  if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
+  if (kind >= 11) return <Stage segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
-  const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{state.lines[line + d]?.text}</p>;
+  const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{d < 0 ? previous : upcoming}</p>;
 
   return (
     <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], '--veil': .16 + .52 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
@@ -237,12 +247,12 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         {s.showNext && (kind === 2 || kind === 3 || kind === 6) && side(-1)}
         <div className="cueArea">
           <AnimatePresence>
-            <motion.div key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="cueLayer"
+            <motion.div key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : start}`} className="cueLayer"
               initial={instant ? false : { y: kind === 3 ? '4cqh' : '1.6cqh' }} animate={{ y: '0cqh' }}
               exit={{ opacity: 0, y: '-2cqh', transition: { duration: instant ? 0.04 : 0.14 } }}>
               <LineBox text={shown.join(' ')} settings={s}>
                 {shown.map((w, k) => {
-                  const at = ONE_WORD.includes(kind) ? word : k;
+                  const at = ONE_WORD.includes(kind) ? word : start + k;
                   const sung = at <= word;
                   const on = at === word;
                   if (kind === 6) return (

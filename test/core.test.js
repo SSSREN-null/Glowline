@@ -136,3 +136,21 @@ test('word lookup follows painted progress on seeks, live edits and repeating ti
     }
   }
 });
+
+test('phrase pages keep short cues whole, prefer punctuation and retain original indices', () => {
+  const words = Array(30).fill('alpha');
+  words[13] = 'alpha,';
+  assert.deepStrictEqual(core.phrasePages(words, 850), [0]);
+  assert.deepStrictEqual(core.phrasePages(words.slice(0, 10), 9000), [0]);
+  const balanced = Array(28).fill('alpha');
+  balanced[12] = 'alpha,';
+  assert.deepStrictEqual(core.phrasePages(balanced, 6000), [0, 13]);
+  for (let count = 1; count <= 150; count++) {
+    const tokens = Array.from({ length: count }, (_, i) => i % 9 ? 'tükör' : '👩‍💻'.repeat(i + 1));
+    const starts = core.phrasePages(tokens, 7200);
+    assert.ok(starts.length <= 12);
+    const pages = starts.map((start, i) => tokens.slice(start, starts[i + 1]));
+    assert.ok(pages.every(page => page.length));
+    assert.deepStrictEqual(pages.flat(), tokens);
+  }
+});

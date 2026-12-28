@@ -168,6 +168,36 @@ function fastCue(lines, index, singleWord) {
   return ms < 500 || (singleWord && Math.min(ms, count * 800) * .9 / count < 270);
 }
 
+// Plan once per timed line. Keep short cues intact and balance long ones
+// against the available singing time, preferring punctuation near each cut.
+// Offsets always refer to the original tokens, including after a backward seek.
+function phrasePages(words, duration) {
+  const starts = [0];
+  const count = words.length;
+  if (count < 2) return starts;
+  const offsets = [0];
+  for (const word of words) offsets.push(offsets[offsets.length - 1] + [...word].length + 2);
+  const total = offsets[count];
+  if (total <= 176 && count <= 24) return starts;
+  const pages = Math.min(count, Math.max(1, Math.floor(duration / 600)),
+    Math.max(Math.ceil(total / 104), Math.ceil(count / 16)));
+  let start = 0;
+  for (let remaining = pages; remaining > 1; remaining--) {
+    const target = (total - offsets[start]) / remaining;
+    let best = start + 1, score = Infinity;
+    for (let end = best; end <= count - remaining + 1; end++) {
+      const length = offsets[end] - offsets[start];
+      const pause = /[,.!?;:…。，！？]$/u.test(words[end - 1]);
+      const distance = Math.abs(length - target) - (pause ? target * .16 : 0);
+      if (distance < score) { best = end; score = distance; }
+      if (length > target * 1.2) break;
+    }
+    starts.push(best);
+    start = best;
+  }
+  return starts;
+}
+
 // Page boundaries depend only on the line, so a seek always shows the same
 // words. Do not cut inside a word or a joined emoji. Keep the work bounded.
 function bubblePage(words, word) {
@@ -192,7 +222,7 @@ function bubbleTyping(lines, line, now, playing) {
   return gap >= 900 && now >= next.ms - Math.min(1150, gap * .35) && now < next.ms;
 }
 
-const api = { bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+const api = { phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);
