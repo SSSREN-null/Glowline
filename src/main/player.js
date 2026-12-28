@@ -36,6 +36,8 @@ class Player {
     this.local = false;
     this.status = status;
     this.position = 0;
+    this.screenPosition = undefined;
+    this.playbackRate = 1;
     this.correction = 0;
     this.duration = 0;
     this.playing = false;
@@ -84,10 +86,21 @@ class Player {
     const changed = this.captionOnly || s.title !== title || s.artist !== artist || s.album !== album || s.apple !== apple;
     const track = artist ? `${title} - ${artist}` : title;
     const shift = this.getShift();
+    const stamp = Date.now();
+    const rate = Number(f[8]) / 1000;
+    const playbackRate = rate >= .25 && rate <= 4 ? rate : 1;
+    const age = stamp - Number(f[9]);
+    const measured = reported + (playing && age > 0 && age < 2000 ? age * playbackRate : 0);
+    // Keep tiny Windows jitter from moving the highlight backwards, but
+    // catch up to real forward corrections without the overlay's long ramp.
+    const expected = (this.screenPosition ?? this.position) + Math.max(0, stamp - this.updatedAt) * this.playbackRate;
+    this.screenPosition = !changed && playing && this.playing && measured < expected && expected - measured < 65
+      ? expected - Math.min(8, expected - measured) : measured;
+    this.playbackRate = playbackRate;
     const [position, correction] = syncClock(this.now(), reported, playing && this.playing && !changed);
     if (changed) this.menuArt = null;
     if (changed) this.song = { title, artist, album, apple, cover: null, portrait: null };
-    Object.assign(this, { captionOnly: false, position, correction, playing, duration, updatedAt: Date.now(), shift });
+    Object.assign(this, { captionOnly: false, position, correction, playing, duration, updatedAt: stamp, shift });
     if (title && changed) this.start(title, artist, track, duration);
     this.onChange();
   }

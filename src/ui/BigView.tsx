@@ -56,30 +56,28 @@ function useWord(state: GlowState, demo: boolean) {
   const duration = demo ? state.lines.length * 2200 : state.duration;
   const shift = demo ? 0 : state.settings.shift;
   const end = duration > 0 ? duration - shift : 0;
+  const origin = state.screenPosition ?? state.position;
+  const speed = demo ? 1 : state.playbackRate ?? 1;
   const chat = state.settings.bigStyle === 10;
-  const [at, setAt] = useState(() => CORE.screenCue(state.lines, demo ? 0 : state.position - shift, end, chat, state.playing));
+  const [at, setAt] = useState(() => CORE.screenCue(state.lines, demo ? 0 : origin - shift, end, chat, state.playing));
   useLayoutEffect(() => {
     let timer = 0;
     const tick = () => {
       const since = state.playing ? Math.max(0, Date.now() - state.updatedAt) : 0;
       const position = demo ? since % Math.max(1, duration)
-        : Math.max(0, state.position + since + state.correction * Math.min(since, 1000) / 1000);
+        : Math.max(0, origin + since * speed);
       if (meter.current) meter.current.style.transform = 'scaleX(' + (duration ? Math.min(1, position / duration) : 0) + ')';
       const next = CORE.screenCue(state.lines, position - shift, end, chat, state.playing);
-      setAt(old => old.line === next.line && old.word === next.word && old.typing === next.typing ? old : next);
+      setAt(old => old.line === next.line && old.word === next.word && old.typing === next.typing && old.wordMs === next.wordMs ? old : next);
       if (!state.playing) return;
       const cap = meter.current ? (state.settings.eco ? 120 : 70) : 500;
-      // During the one-second clock correction the lyric clock can run
-      // faster or slower than wall time. Re-evaluate when that ramp ends.
-      const adjusting = !demo && since < 1000 && state.correction !== 0;
-      const rate = adjusting ? Math.max(.5, 1 + state.correction / 1000) : 1;
-      const wait = Math.min(cap, next.delay / rate, adjusting ? 1000 - since : Infinity);
+      const wait = Math.min(cap, next.delay / speed);
       timer = window.setTimeout(tick, Math.max(4, Math.ceil(wait)));
     };
     tick();
     return () => clearTimeout(timer);
-  }, [state, demo, duration, shift, end, chat]);
-  return { ...at, meter, end };
+  }, [state, demo, duration, shift, end, chat, origin, speed]);
+  return { ...at, meter, end, pulseMs: Math.max(45, Math.round(at.wordMs / speed)) };
 }
 
 /** Cover pixels (base64 BGRA) as a picture and its three main colors. */
@@ -178,7 +176,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
   const coverScale = useTransform(beat, by(0.075));
   const textScale = useTransform(beat, by(0.026));
   const kind = s.bigStyle;
-  const { line, word, meter, typing, end } = useWord(state, demo);
+  const { line, word, meter, typing, end, pulseMs } = useWord(state, demo);
   const index = kind >= 11 ? Math.max(0, line) : line;
   const text = state.lines[index]?.text?.trim() || '♪';
   const duration = CORE.cueEnd(state.lines, index, end)
@@ -194,23 +192,35 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
   const look = LOOKS[kind] ?? LOOKS[0];
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : segment;
   const icons = kind === 5 ? segment.map(BIG.emojiFor) : [];
-  const quick = CORE.fastCue(state.lines, line, true, end);
+  const quick = pulseMs < 250 || CORE.fastCue(state.lines, line, true, end);
   const instant = starts.length > 1 || s.eco || quick || reduced || !state.playing;
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && start + k <= word);
 
   const shimmer = useTransform(beat, v => .36 + Math.min(1, Math.max(0, v)) * .42);
+  const swell = useTransform(beat, v => 1 + .48 * Math.max(0, Math.min(1, v)));
   const scene = !s.eco && !reduced && (
     <motion.div className="album-fx" aria-hidden="true" style={{ opacity: shimmer }}>
+      <motion.div className="tide" style={{ scaleY: swell }}>
+        <svg viewBox="0 0 1200 160" preserveAspectRatio="none">
+          {Array.from({ length: 7 }, (_, j) => (
+            <path key={j} d={`M0 85 C110 ${10+j*5} 175 ${150-j*12} 300 82 S475 ${18+j*10} 600 85 S800 ${150-j*11} 900 78 S1090 ${-12+j*10} 1200 85`}
+              opacity={1 - j * .105} strokeWidth={j ? 1 : 2.4} />
+          ))}
+        </svg>
+      </motion.div>
+      {line >= 0 && !quick && state.playing && <div className="word-echo" key={line + ':' + word}>
+        <i /><i /><i />
+      </div>}
       <i className="ribbon" /><i className="ribbon twin" />
       {line >= 0 && !quick && state.playing && <i className="cue-flare" key={line} />}
     </motion.div>
   );
-  if (kind >= 11) return <Stage scene={scene} reduced={reduced} end={end} segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
+  if (kind >= 11) return <Stage pulseMs={pulseMs} scene={scene} reduced={reduced} end={end} segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{d < 0 ? previous : upcoming}</p>;
 
   return (
-    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--veil': .32 + .42 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--word-beat': pulseMs + 'ms', '--veil': .32 + .42 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
         {['var(--art)', 'var(--b)', 'var(--c)'].map((color, n) => (
           <div key={n} className="blob" style={{
@@ -237,7 +247,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
         </i>
       ))}
 
-      {kind === 10 && <Chat end={end} lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
+      {kind === 10 && <Chat pulseMs={pulseMs} end={end} lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
         <div className="cover">
@@ -275,7 +285,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
                       : look.to(sung, on, k);
                   return (
                     <motion.span key={k} data-singing={on} className={kind === 4 && sung ? "drift" : undefined}
-                      style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={instant ? false : look.from} animate={target} transition={instant ? { duration: .055 } : [5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
+                      style={kind === 4 ? { animationDelay: -(k % 12) * .15 + "s" } : undefined} initial={instant ? false : { ...look.from, opacity: on ? .85 : look.from.opacity }} animate={target} transition={instant ? { duration: .018 } : [5, 7, 9].includes(kind) ? { duration: Math.min(.24, pulseMs / 2000), ease: 'easeOut' } : pop}>
                       {w}
                       {kind === 5 && sung && icons[k] && (
                         <motion.em initial={instant ? false : { scale: 0, y: 30 }} animate={{ scale: on && !instant ? 1.4 : 1, y: 0, rotate: instant ? 0 : [-8, 8, 0] }} transition={{ duration: instant ? .055 : .5 }}>{icons[k]}</motion.em>

@@ -4,10 +4,11 @@ interface Settings {
   place: number; size: number; shift: number; showNext: boolean; beat: boolean; eco: boolean; font: number;
   background: boolean; weight: number; opacity: number; custom: number; icon: number; big: boolean; bigStyle: number;
 }
-interface Line { ms: number; text: string }
+interface Line { ms: number; text: string; onsets?: number[] }
 interface GlowState {
   settings: Settings; hidden: boolean; lines: Line[]; status: string; track: string; local: boolean;
   song: { artKey?: number; title: string; artist: string; album: string; apple: boolean; cover: string | null; portrait: { id: string; pixels: string } | null };
+  screenPosition?: number; playbackRate?: number;
   position: number; correction: number; updatedAt: number; duration: number; playing: boolean; captionOnly: boolean;
 }
 declare const glow: {
@@ -26,7 +27,7 @@ declare const CORE: {
   fastCue(lines: Line[], index: number, singleWord: boolean, end?: number): boolean;
   cueEnd(lines: Line[], index: number, end: number): number;
   screenCue(lines: Line[], now: number, end: number, chat: boolean, playing: boolean):
-    { line: number; word: number; typing: boolean; delay: number };
+    { line: number; word: number; wordMs: number; typing: boolean; delay: number };
   albumPalette(rgba: Uint8ClampedArray, size: number): number[][];
   artSide(pixels: string | null): number;
   lyricAt(lines: Line[], now: number): { line: number; word: number };

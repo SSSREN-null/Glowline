@@ -62,15 +62,32 @@ function parseLrc(src) {
       times.push(Number(t[1]) * 60000 + Math.round(Number(t[2]) * 1000));
       rest = rest.slice(m[0].length).trimStart();
     }
-    const text = rest.trim();
+    // Enhanced LRC stores absolute word onsets inside the timed line.
+    // Keep clean text for every renderer, even for partially tagged lines.
+    const marks = [...rest.matchAll(/<(\d{1,4}):([0-5]?\d(?:\.\d{1,3})?)>/g)];
+    let text = rest.trim(), onsets;
+    if (marks.length && times.length) {
+      const parts = marks.map((m, i) => rest.slice(m.index + m[0].length, marks[i + 1]?.index).trim());
+      const prefix = rest.slice(0, marks[0].index).trim();
+      const tokens = [], starts = [];
+      if (prefix) { tokens.push(prefix); starts.push(0); }
+      parts.forEach((part, i) => {
+        if (!part) return;
+        tokens.push(part);
+        starts.push(Number(marks[i][1]) * 60000 + Math.round(Number(marks[i][2]) * 1000) - times[0]);
+      });
+      text = tokens.join(' ');
+      if (tokens.length > 1 && tokens.every(t => !/\s/.test(t)) &&
+          starts.every((v, i) => i ? v > starts[i - 1] : v === 0)) onsets = starts;
+    }
     if ([...text].length > 512) continue;
     for (const ms of times) {
       bytes += text.length;
       if (lines.length >= 12000 || bytes > 2000000) return [];
-      lines.push({ ms, text });
+      lines.push(onsets ? { ms, text, onsets } : { ms, text });
     }
   }
-  lines = lines.map((l) => ({ ms: Math.max(0, l.ms - offset), text: l.text })).sort((a, b) => a.ms - b.ms);
+  lines = lines.map((l) => ({ ...l, ms: Math.max(0, l.ms - offset) })).sort((a, b) => a.ms - b.ms);
   lines = lines.filter((l, i) => !i || l.ms !== lines[i - 1].ms || l.text !== lines[i - 1].text);
   return lines.every((l) => !l.text) ? [] : lines;
 }
@@ -87,14 +104,18 @@ function cueEnd(lines, index, end) {
   return lines[index + 1]?.ms ?? (end > start ? end : start + 5000);
 }
 
-function lyricAt(lines, now, end) {
+function lineAt(lines, now) {
   let lo = 0, hi = lines.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     if (lines[mid].ms <= now) lo = mid + 1;
     else hi = mid;
   }
-  const line = lo - 1;
+  return lo - 1;
+}
+
+function lyricAt(lines, now, end) {
+  const line = lineAt(lines, now);
   if (line < 0) return { line, word: 0 };
   const { text, ms } = lines[line];
   const { offsets, lengths } = wordTiming(text, ms, cueEnd(lines, line, end));
@@ -265,17 +286,56 @@ function bubbleTyping(lines, line, now, playing) {
 
 // Wake at the next visible change. The caller also caps the sleep for the
 // progress rail and re-anchors immediately when an IPC snapshot arrives.
+// Do not stretch a phrase over an instrumental break. Estimate pace from
+// nearby timed lines only if the current gap is unusually long.
+let recentCue;
+function screenOffsets(lines, line, end) {
+  const cue = lines[line], stop = cueEnd(lines, line, end);
+  if (recentCue?.cue === cue && recentCue.stop === stop && recentCue.text === cue.text)
+    return recentCue.offsets;
+  const exact = cue.onsets;
+  if (exact?.length && cue.ms + exact[exact.length - 1] < stop) return exact;
+  const count = cue.text.trim().split(/\s+/).length;
+  let until = stop;
+  if (stop - cue.ms > count * 550 && count > 1) {
+    const pace = [];
+    for (let i = Math.max(0, line - 3); i <= Math.min(lines.length - 2, line + 3); i++) {
+      if (i === line) continue;
+      const n = lines[i].text.trim().split(/\s+/).length;
+      const perWord = (lines[i + 1].ms - lines[i].ms) / n;
+      if (n >= 2 && perWord >= 90 && perWord <= 800) pace.push(perWord);
+    }
+    if (pace.length >= 2) {
+      pace.sort((a,b) => a - b);
+      const typical = pace[Math.floor(pace.length / 2)];
+      if (stop - cue.ms > count * typical * 1.65)
+        until = cue.ms + count * Math.max(220, typical * 1.15);
+    }
+  }
+  const { offsets } = wordTiming(cue.text, cue.ms, until);
+  recentCue = { cue, stop, text: cue.text, offsets };
+  return offsets;
+}
+
 function screenCue(lines, now, end, chat, playing) {
-  const { line, word } = lyricAt(lines, now, end);
+  const line = lineAt(lines, now);
+  let word = 0, wordMs = 0;
   let wake = lines[line + 1]?.ms ?? (end > now ? end : Infinity);
   if (line >= 0) {
-    const { ms, text } = lines[line];
-    const { offsets } = wordTiming(text, ms, cueEnd(lines, line, end));
+    const { ms } = lines[line];
+    const offsets = screenOffsets(lines, line, end);
+    let hi = offsets.length;
+    while (word + 1 < hi) {
+      const mid = (word + hi) >>> 1;
+      if (ms + offsets[mid] <= now) word = mid;
+      else hi = mid;
+    }
     if (word + 1 < offsets.length) wake = Math.min(wake, ms + offsets[word + 1]);
+    wordMs = Math.max(1, Math.min(900, wake - ms - (offsets[word] ?? 0)));
   }
   const dots = chat && playing ? typingStart(lines, line) : Infinity;
   if (dots > now) wake = Math.min(wake, dots);
-  return { line, word, typing: dots <= now, delay: Math.max(1, wake - now) };
+  return { line, word, wordMs, typing: dots <= now, delay: Math.max(1, wake - now) };
 }
 
 const api = { albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,

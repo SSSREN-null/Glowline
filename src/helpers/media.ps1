@@ -86,7 +86,13 @@ while ($true) {
         if (-not $s) {
             $coverKey=''; Send-WindowTitle
         } else {
-            $playing = [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'
+            $info = $s.GetPlaybackInfo()
+            $playing = [string]$info.PlaybackStatus -eq 'Playing'
+            $rate=1.0
+            try {
+                $reportedRate=[double]$info.PlaybackRate
+                if ($reportedRate -ge 0.25 -and $reportedRate -le 4) { $rate=$reportedRate }
+            } catch { }
             $source = if ($s.SourceAppUserModelId -match 'Spotify') {'spotify'} else {'apple'}
             $props = Await ($s.TryGetMediaPropertiesAsync()) $propsType
             $artist = [string]$props.Artist
@@ -99,11 +105,12 @@ while ($true) {
                 $duration=[long]$line.EndTime.TotalMilliseconds
                 $pos=$line.Position.TotalMilliseconds
                 $age=([DateTimeOffset]::Now-$line.LastUpdatedTime).TotalMilliseconds
-                if ($playing -and $age -gt 0 -and $age -lt 86400000) { $pos+=$age }
+                if ($playing -and $age -gt 0 -and $age -lt 86400000) { $pos+=$age*$rate }
                 if ($duration -gt 0) { $pos=[Math]::Min([double]$pos,[double]$duration) }
             } catch {}
+            $stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             $key=('{0}|{1}|{2}|{3}' -f (B64 $props.Title),(B64 $artist),(B64 $props.AlbumTitle),$source)
-            Out-Line ('ok|{0}|{1}|{2}|{3}' -f [int]$playing,[long]$pos,$duration,$key)
+            Out-Line ('ok|{0}|{1}|{2}|{3}|{4}|{5}' -f [int]$playing,[long]$pos,$duration,$key,[int]($rate*1000),$stamp)
             if ($coverKey -ne $key) {$coverKey=$key;$tries=0}
             if ($tries -lt 3) {
                 $tries++

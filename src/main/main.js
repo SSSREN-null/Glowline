@@ -120,6 +120,7 @@ function statusText() {
 const snapshot = () => ({
   settings, hidden, song: player.song, track: player.track, lines: player.lines, local: player.local,
   status: statusText(), kind: player.status, position: player.position, correction: player.correction,
+  screenPosition: player.screenPosition, playbackRate: player.playbackRate,
   updatedAt: player.updatedAt, duration: player.duration, playing: player.playing, captionOnly: player.captionOnly,
 });
 function broadcast() {
@@ -508,6 +509,19 @@ async function inspectBigScreen() {
     }
   }
   trace('shifted final cue and rewind verified in both views 18');
+  const timed = core.parseLrc('[00:00]red <00:00.12>green <00:00.89>blue');
+  for (const bigStyle of [0, 10, 20]) {
+    for (const [position, expected] of [[890, 'blue'], [119, 'red'], [120, 'green']]) {
+      const fixture = { ...sample, lines: timed, position: 0, screenPosition: position,
+        playbackRate: 1.5, settings: { ...core.DEFAULTS, big: true, bigStyle } };
+      for (const view of views) view.send('state', fixture);
+      await Promise.all(views.map(view => expectView(view, `() => {
+        const node = document.querySelector('${bigStyle === 0 ? '.k0 .line [data-singing=true]' : bigStyle === 10 ? '.k10 .newWord' : '.minimal .lit'}');
+        return node?.textContent.trim() === '${expected}' && node.offsetHeight > 0;
+      }`, 'precise word ' + bigStyle + ' ' + position)));
+    }
+  }
+  trace('enhanced timing and seeks verified 18');
   const typewriter = { ...sample, playing: true, position: 0, updatedAt: Date.now(),
     settings: { ...core.DEFAULTS, big: true, bigStyle: 6 },
     lines: [{ ms: 0, text: 'a\u0301👩‍💻 következő' }, { ms: 9000, text: 'Vége' }] };

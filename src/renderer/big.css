@@ -395,3 +395,38 @@
   .big .album-fx,.big.k6 .line [data-singing=true]::after { display:none }
   .big .sleeve,.big .sleeve img { animation:none }
 }
+
+/* Each word owns its own motion budget. Light moves behind the text so
+   the first frame already carries the complete active word. */
+.album-fx .tide { position:absolute; inset:auto -15% -3%; height:27%; transform-origin:50% 70% }
+.tide svg { width:100%; height:100%; fill:none; stroke:var(--ice); animation:gl-tide 7s ease-in-out infinite alternate }
+@keyframes gl-tide { from { transform:translateX(-10%) scaleY(.75) } to { transform:translateX(10%) scaleY(1.16) } }
+.big:is(.k4,.k3,.prism) .tide { height:43%; bottom:-10% }
+.big:is(.k2,.cinema,.photo) .tide { rotate:-13deg; bottom:4%; left:-45% }
+.big:is(.minimal,.editorial,.k6,.k8,.k9,.spectrum,.eclipse,.stack,.k1,.synth) .tide { display:none }
+.big .word-echo { display:none; position:absolute; inset:0 }
+.big:is(.k8,.k1,.k9,.synth,.eclipse,.spectrum,.stack) .word-echo { display:block }
+.word-echo i { position:absolute; inset:23% 32%; border:solid .24cqh var(--ice); border-radius:50%;
+  animation:gl-echo min(850ms,var(--word-beat)) cubic-bezier(.16,.54,.32,1) both }
+.word-echo i:nth-child(2) { animation-delay:48ms; border-width:.13cqh }
+.word-echo i:nth-child(3) { animation-delay:96ms; border-width:.08cqh }
+@keyframes gl-echo { from { opacity:.9; transform:scale(.62) } to { opacity:0; transform:scale(2.35) } }
+.big:is(.k9,.stack,.k1) .word-echo i { border-radius:0; inset:28% 22%; border-inline:none; rotate:-6deg }
+.big.synth .word-echo i { inset:48% 28% 30%; border-radius:50%; rotate:0deg }
+.big .phrase .lit,.big.k10 .newWord { position:relative }
+.big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true],.newWord)::before {
+  content:""; position:absolute; pointer-events:none; left:0; right:0; bottom:.02em; height:.055em;
+  border-radius:1em; background:currentColor; box-shadow:0 0 .28em var(--art);
+  transform-origin:left; animation:gl-sweep var(--word-beat) linear both;
+}
+@keyframes gl-sweep { from { transform:scaleX(.06); opacity:.92 } 80% { opacity:.85 } to { transform:scaleX(1); opacity:.12 } }
+.big:not(.eco,.paused):is(.k1,.k8,.k9,.stack,.eclipse,.prism) :is(.lit,[data-singing=true])::before {
+  height:100%; opacity:.2; background:linear-gradient(100deg,transparent,#ffffff33,transparent); box-shadow:none;
+}
+.big.editorial .lit { text-decoration:none }
+.big.minimal .lit { border-color:transparent }
+.big .phrase .lit { transition:color min(65ms,calc(var(--word-beat) * .2)),opacity 35ms,translate min(150ms,calc(var(--word-beat) * .4)) }
+.big.paused .tide svg { animation-play-state:paused }
+@media (prefers-reduced-motion:reduce) {
+  .big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true],.newWord)::before { display:none }
+}

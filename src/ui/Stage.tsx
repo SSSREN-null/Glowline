@@ -3,7 +3,7 @@ import type { CSSProperties, RefObject } from 'react';
 import { useLyricFit } from './useLyricFit';
 
 interface Props {
-  scene: React.ReactNode; reduced: boolean;
+  pulseMs: number; scene: React.ReactNode; reduced: boolean;
   end: number; segment: string[]; start: number; paged: boolean; previous?: string; upcoming?: string;
   state: GlowState; demo: boolean; line: number; word: number;
   bars: RefObject<HTMLDivElement | null>; meter: RefObject<HTMLDivElement | null>; beat: MotionValue<number>;
@@ -22,7 +22,7 @@ function Phrase({ text, active, font, size, weight }: { text: string; active: nu
   )}</p></div>;
 }
 
-export function Stage({ scene, reduced, end, segment, start, paged, previous, upcoming, state, demo, art, line, word, meter, beat, bars }: Props) {
+export function Stage({ pulseMs, scene, reduced, end, segment, start, paged, previous, upcoming, state, demo, art, line, word, meter, beat, bars }: Props) {
   const s = state.settings;
   const mode = modes[s.bigStyle - 11];
   const song = state.song;
@@ -37,7 +37,7 @@ export function Stage({ scene, reduced, end, segment, start, paged, previous, up
   const current = stack ? words[word] ?? words[0] : words.join(' ');
   const before = stack ? words[word - 1] ?? '' : previous;
   const after = stack ? words[word + 1] ?? '' : upcoming;
-  const fast = reduced || !state.playing || s.eco || paged || CORE.fastCue(lines, index, stack, end);
+  const fast = pulseMs < 250 || reduced || !state.playing || s.eco || paged || CORE.fastCue(lines, index, stack, end);
   const id = stack ? index + '-' + word : index + ':' + start;
   const right = mode === 'duet' && index % 2 === 1;
   const direction = index % 2 ? 1 : -1;
@@ -60,7 +60,7 @@ export function Stage({ scene, reduced, end, segment, start, paged, previous, up
   const label = demo ? (s.english ? 'PREVIEW' : 'ELŐNÉZET') : state.playing ? heading : (s.english ? 'PAUSED' : 'SZÜNET');
   return (
     <div className={['big', 'show', mode, right ? 'answer' : '', !state.playing ? 'paused' : '', s.eco ? 'eco' : ''].join(' ')}
-      style={{ '--wash': .5 - .27 * art.light, '--face': font, opacity: s.opacity / 100 } as CSSProperties}>
+      style={{ '--word-beat': pulseMs + 'ms', '--wash': .5 - .27 * art.light, '--face': font, opacity: s.opacity / 100 } as CSSProperties}>
       <motion.div className="aura" style={{ scale: gain }} />
       <div className="set-design" aria-hidden="true">
         {mode === 'eclipse' && <motion.div className="orb" style={{ scale: gain }} />}
@@ -82,7 +82,7 @@ export function Stage({ scene, reduced, end, segment, start, paged, previous, up
             initial={fast ? false : { opacity: .35, ...entry }}
             animate={{ opacity: 1, x: 0, y: stack ? '0cqh' : 0, scale: 1, scaleY: 1, skewX: 0, rotate: 0 }}
             exit={{ opacity: 0, y: fast ? 0 : stack ? '-5cqh' : -10, transition: { duration: fast ? 0.04 : 0.13 } }}
-            transition={{ duration: stack ? 0.13 : 0.28, ease: [0.2, 0.75, 0.2, 1] }}>
+            transition={{ duration: Math.min(stack ? .13 : .24, pulseMs / 2500), ease: [0.2, 0.75, 0.2, 1] }}>
             {s.showNext && <div className="context previous">{before}</div>}
             <Phrase text={current} active={active} font={font} size={s.size} weight={s.weight} />
             {s.showNext && <div className="context upcoming">{after}</div>}

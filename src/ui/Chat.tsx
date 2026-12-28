@@ -60,14 +60,14 @@ const Message = memo(function Message({ text, at, word, current, size, weight, d
 });
 
 interface Props {
-  end: number; lines: Line[]; line: number; word: number; typing: boolean; playing: boolean; settings: Settings;
+  pulseMs: number; end: number; lines: Line[]; line: number; word: number; typing: boolean; playing: boolean; settings: Settings;
 }
 
-export function Chat({ end, lines, line, word, typing, playing, settings: s }: Props) {
+export function Chat({ pulseMs, end, lines, line, word, typing, playing, settings: s }: Props) {
   const reduced = useReducedMotion();
   const first = Math.max(0, line - (s.showNext ? 4 : 0));
-  const quiet = reduced || s.eco || !playing || CORE.fastCue(lines, line, false, end);
-  const duration = quiet ? 0 : [.10, .19, .28][s.motion];
+  const quiet = pulseMs < 210 || reduced || s.eco || !playing || CORE.fastCue(lines, line, false, end);
+  const duration = quiet ? 0 : Math.min(pulseMs / 2400, [.10, .19, .28][s.motion]);
   const color = CORE.accent(s);
   const style = {
     '--chat-accent': s.themed ? (color ? '#' + color.toString(16).padStart(6, '0') : 'var(--art)') : '#2179fb',

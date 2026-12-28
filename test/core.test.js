@@ -216,3 +216,38 @@ test('album tint follows the main sleeve region, skips dark framing and keeps ne
   pixels.fill(255);
   assert.deepStrictEqual(core.albumPalette(pixels, 100)[0], [255,255,255]);
 });
+
+test('screen follows enhanced LRC onsets, offset, repetitions, invalid timing and seeks', () => {
+  const lines = core.parseLrc('[offset:100]\n[00:01.00][00:05.00]<00:01.00>red <00:01.12>green <00:01.89>blue<00:02.30>');
+  assert.equal(lines[0].text, 'red green blue');
+  assert.deepStrictEqual(lines[0].onsets, [0, 120, 890]);
+  for (const ms of [4900, 900]) {
+    const at = dt => core.screenCue(lines, ms + dt, 8000, false, true);
+    assert.equal(at(890).word, 2);
+    assert.equal(at(119).word, 0);
+    assert.equal(at(119).delay, 1);
+    assert.equal(at(120).wordMs, 770);
+    assert.equal(at(889).word, 1);
+  }
+  const bad = core.parseLrc('[00:01]a <00:00.50>b');
+  assert.deepStrictEqual(bad, [{ms:1000, text:'a b'}]);
+});
+
+test('screen uses neighboring pace before long breaks, without changing line starts', () => {
+  const lines = [0,1000,2000,11000].map(ms => ({ms, text:'a b c d'}));
+  assert.equal(core.screenCue(lines, 2999, 13000, false, true).word, 3);
+  assert.equal(core.screenCue(lines, 10999, 13000, false, true).line, 2);
+  assert.equal(core.screenCue(lines, 11000, 13000, false, true).line, 3);
+});
+
+test('screen clock catches forward drift immediately and accepts playback speed', () => {
+  const p = new Player({onChange() {}, getShift: () => 0, fetcher: async () => []});
+  const update = (ms, speed) => p.update('ok|1|' + ms + '|10000|QQ==|Qg==|Qw==|spotify|' + speed);
+  update(1000, 1000);
+  update(1420, 1500);
+  assert.equal(p.screenPosition, 1420);
+  assert.equal(p.playbackRate, 1.5);
+  update(110, 0);
+  assert.equal(p.screenPosition, 110);
+  assert.equal(p.playbackRate, 1);
+});
