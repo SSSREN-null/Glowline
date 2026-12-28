@@ -46,3 +46,9 @@ test('player loads lyrics, ignores late answers and survives dropouts', async ()
   player.update('none');
   assert.strictEqual(player.lines.length, 0);
 });
+test('emoji follows the words of the lyrics', () => {
+  globalThis.CORE = core;
+  require('../src/shared/emoji.js');
+  const { emojiFor } = globalThis.BIG;
+  assert.deepStrictEqual(['Night,', 'loved', 'szívem', 'éjszaka', 'the', 'égig'].map(emojiFor), ['🌙', '❤️', '❤️', '🌙', null, null]);
+});

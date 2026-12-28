@@ -35,7 +35,7 @@ function parseSettings(text) {
   s.icon = clamp(s.icon, 0, 5);
   s.motion = clamp(s.motion, 0, 2);
   s.align = clamp(s.align, 0, 2);
-  s.bigStyle = clamp(s.bigStyle, 0, 4);
+  s.bigStyle = clamp(s.bigStyle, 0, 10);
   return s;
 }
 const serializeSettings = (s) =>

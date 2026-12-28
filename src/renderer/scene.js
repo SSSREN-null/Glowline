@@ -29,7 +29,6 @@ function softLine(ctx, line, y, alpha) {
 class Scene {
   constructor() {
     this.chat = new g.CHAT.Chat();
-    this.big = new g.BIG.Big();
     this.cache = new Map();
     this.fade = 0;
     this.last = performance.now();
@@ -49,7 +48,7 @@ class Scene {
     const fade = this.fade;
     ctx.clearRect(0, 0, width, height);
     if (song && s.big) {
-      this.big.render(ctx, width, height, input, fade);
+      // React draws the big screen (ui/BigView.tsx).
       return;
     }
     if (song && s.style === 36) {

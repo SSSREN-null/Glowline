@@ -30,8 +30,12 @@ export function Panel({ settings: s, hidden, set }: Props) {
 
   return (
     <motion.aside id="panel" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
-      <h2>{t('Big screen', 'Nagy képernyő')}</h2>
-      {toggle(t('Full screen lyrics · Ctrl+Alt+Shift+F', 'Teljes képernyős felirat · Ctrl+Alt+Shift+F'), s.big, () => set({ big: !s.big }))}
+      <h2>{t('Display mode · Ctrl+Alt+Shift+F', 'Megjelenítés · Ctrl+Alt+Shift+F')}</h2>
+      <div className="row">
+        <button className={s.big ? '' : 'on'} onClick={() => set({ big: false })}>{t('Windowed', 'Ablakos')}</button>
+        <button className={s.big ? 'on' : ''} onClick={() => set({ big: true })}>{t('Big screen', 'Nagy képernyő')}</button>
+      </div>
+      <h2>{t('Big screen style', 'Nagy képernyős stílus')}</h2>
       <div className="row">
         {BIG.NAMES.map(([en, hu], i) => (
           <motion.button key={en} whileTap={{ scale: 0.93 }} className={s.bigStyle === i ? 'on' : ''}

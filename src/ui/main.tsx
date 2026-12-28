@@ -1,8 +1,9 @@
 // The settings window: live preview, player card, style gallery and every option.
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { animate, drawPreview } from './draw';
+import { BigView } from './BigView';
+import { animate, demo, drawPreview } from './draw';
 import { Gallery } from './Gallery';
 import { Panel } from './Panel';
 import { Player } from './Player';
@@ -20,6 +21,8 @@ function App({ initial }: { initial: GlowState }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const s = state.settings;
   const t = (en: string, hu: string) => tr(s.english, en, hu);
+  // Without a song the big screen preview shows sample lines.
+  const sample = useMemo(() => ({ ...state, lines: demo(s.english), position: 0, correction: 0, updatedAt: Date.now(), playing: true }), [state]);
   const ids = CORE.gallery(filter, s.favorites);
 
   const set = useCallback((patch: Partial<Settings>) => {
@@ -88,6 +91,7 @@ function App({ initial }: { initial: GlowState }) {
         <motion.section id="left" layoutScroll>
           <div id="hero">
             <canvas ref={preview} id="preview" />
+            {s.big && <BigView state={state.lines.length ? state : sample} />}
             <button className="step" id="prev" aria-label="Previous" onClick={() => step(-1)}>‹</button>
             <button className="step" id="next" aria-label="Next" onClick={() => step(1)}>›</button>
             <AnimatePresence mode="wait">

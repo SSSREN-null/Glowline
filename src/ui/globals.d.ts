@@ -11,7 +11,7 @@ interface GlowState {
   position: number; correction: number; updatedAt: number; duration: number; playing: boolean; captionOnly: boolean;
 }
 declare const glow: {
-  state(): Promise<GlowState>; onState(fn: (s: GlowState) => void): void; change(patch: Partial<Settings>): void;
+  state(): Promise<GlowState>; onState(fn: (s: GlowState) => void): void; onLevel(fn: (value: number) => void): void; change(patch: Partial<Settings>): void;
   reset(): void; toggleHidden(): void; hideMenu(): void; media(code: number): void; profile(): void;
   minimize(): void; maximize(): void; onMaximized(fn: (on: boolean) => void): void;
   lrc(text: string): Promise<boolean>;
@@ -25,4 +25,4 @@ declare const ENGINE: any;
 declare const STYLE: any;
 declare const CHAT: any;
 declare const SCENE: any;
-declare const BIG: { NAMES: [string, string][] };
+declare const BIG: { NAMES: [string, string][]; emojiFor(word: string): string | null };

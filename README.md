@@ -13,16 +13,15 @@ Built with Electron, React, TypeScript and Framer Motion.
 - Local timed `.lrc` files: drop one onto the settings window.
 - English and Hungarian interface.
 
-## Download (no coding needed)
+## Download
 
-1. Sign in to GitHub and open the **Actions** tab, then **Windows build**.
-2. Open the newest run with a green check mark.
-3. Under **Artifacts**, download `Glowline-v26-windows` and unpack it.
-4. Run `Glowline-v26.0.0-portable.exe`.
+**[Download the latest Glowline](https://github.com/SSSREN-null/Glowline/releases/latest)**
 
-The app is not code signed, so Windows SmartScreen may warn you. Choose **More info → Run anyway** only if you trust this repository. GitHub deletes old artifacts after a while; if none is available, build it yourself.
+Get the file ending in `portable.exe` and run it. No Git, Node.js, installer or GitHub account is needed.
 
-## Build from source
+The app is not code signed, so Windows SmartScreen may warn you. Choose **More info → Run anyway** only if you trust this repository.
+
+## Build from source (developers only)
 
 You need Windows 10 or 11, [Git](https://git-scm.com/download/win) and [Node.js](https://nodejs.org) 22.
 
@@ -75,6 +74,6 @@ Song titles and artist names are sent to [LRCLIB](https://lrclib.net) for lyrics
 
 ## Magyar
 
-**Letöltés:** jelentkezz be a GitHubra, nyisd meg az **Actions → Windows build** részt, a legfrissebb zöld futásból töltsd le a `Glowline-v26-windows` csomagot, csomagold ki, és indítsd el a portable `.exe`-t.
+**Letöltés:** nyisd meg a [legfrissebb kiadást](https://github.com/SSSREN-null/Glowline/releases/latest), töltsd le a `portable.exe` végű fájlt, és indítsd el. Semmit sem kell telepíteni.
 
-**Forrásból:** telepítsd a Gitet és a Node.js 22-t, majd futtasd a fenti `git clone`, `npm install`, `npm start` parancsokat.
+**Forrásból (fejlesztőknek):** telepítsd a Gitet és a Node.js 22-t, majd futtasd a fenti `git clone`, `npm install`, `npm start` parancsokat.

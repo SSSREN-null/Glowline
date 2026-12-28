@@ -3,7 +3,7 @@ import { tr, word } from './text';
 
 const born = performance.now();
 const layer = document.createElement('canvas');
-const demo = (english: boolean): Line[] => (english
+export const demo = (english: boolean): Line[] => (english
   ? ['Under the streetlights', 'The city wakes in blue', 'The last train rolls away', 'Shadows drift across the river', 'A quiet street at dawn']
   : ['Az utcai lámpák alatt', 'Kékben ébred a város', 'Elgurul az utolsó vonat', 'Árnyék fut a folyón', 'Hajnalodik az utcán'])
   .map((text, i) => ({ ms: i * 2200, text }));
@@ -40,8 +40,7 @@ export function drawPreview(canvas: HTMLCanvasElement, scene: any, state: GlowSt
     status: state.status,
     now: live ? position(state) - s.shift : (at - born) % 11000,
     playing: live ? state.playing : true,
-    level: 0,
-    song: live ? state.song : null,
+    level: 0
   });
   const ctx = canvas.getContext('2d')!;
   backdrop(ctx, w, h, s.style);
