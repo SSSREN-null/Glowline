@@ -53,25 +53,33 @@ glow.onLevel(value => {
 /** Re-renders only when the line or the sung word changes. */
 function useWord(state: GlowState, demo: boolean) {
   const meter = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState(() => ({ ...CORE.lyricAt(state.lines, state.position - state.settings.shift), typing: false }));
+  const duration = demo ? state.lines.length * 2200 : state.duration;
+  const shift = demo ? 0 : state.settings.shift;
+  const end = duration > 0 ? duration - shift : 0;
+  const chat = state.settings.bigStyle === 10;
+  const [at, setAt] = useState(() => CORE.screenCue(state.lines, demo ? 0 : state.position - shift, end, chat, state.playing));
   useLayoutEffect(() => {
     let timer = 0;
     const tick = () => {
       const since = state.playing ? Math.max(0, Date.now() - state.updatedAt) : 0;
-      const duration = demo ? state.lines.length * 2200 : state.duration;
       const position = demo ? since % Math.max(1, duration)
         : Math.max(0, state.position + since + state.correction * Math.min(since, 1000) / 1000);
       if (meter.current) meter.current.style.transform = 'scaleX(' + (duration ? Math.min(1, position / duration) : 0) + ')';
-      const now = position - (demo ? 0 : state.settings.shift);
-      const next = CORE.lyricAt(state.lines, now);
-      const typing = state.settings.bigStyle === 10 && CORE.bubbleTyping(state.lines, next.line, now, state.playing);
-      setAt(old => old.line === next.line && old.word === next.word && old.typing === typing ? old : { ...next, typing });
-      if (state.playing) timer = window.setTimeout(tick, state.settings.eco ? 55 : 24);
+      const next = CORE.screenCue(state.lines, position - shift, end, chat, state.playing);
+      setAt(old => old.line === next.line && old.word === next.word && old.typing === next.typing ? old : next);
+      if (!state.playing) return;
+      const cap = meter.current ? (state.settings.eco ? 120 : 70) : 500;
+      // During the one-second clock correction the lyric clock can run
+      // faster or slower than wall time. Re-evaluate when that ramp ends.
+      const adjusting = !demo && since < 1000 && state.correction !== 0;
+      const rate = adjusting ? Math.max(.5, 1 + state.correction / 1000) : 1;
+      const wait = Math.min(cap, next.delay / rate, adjusting ? 1000 - since : Infinity);
+      timer = window.setTimeout(tick, Math.max(4, Math.ceil(wait)));
     };
     tick();
     return () => clearTimeout(timer);
-  }, [state, demo]);
-  return { ...at, meter };
+  }, [state, demo, duration, shift, end, chat]);
+  return { ...at, meter, end };
 }
 
 /** Cover pixels (base64 BGRA) as a picture and its three main colors. */
@@ -128,7 +136,7 @@ function LineBox({ text, settings, children }: { text: string; settings: Setting
 }
 
 export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
-  return <Screen key={JSON.stringify([state.song?.title, state.song?.artist, state.settings.bigStyle, demo])} state={state} demo={demo} />;
+  return <Screen key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />;
 }
 
 function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
@@ -177,11 +185,11 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const coverScale = useTransform(beat, by(0.075));
   const textScale = useTransform(beat, by(0.026));
   const kind = s.bigStyle;
-  const { line, word, meter, typing } = useWord(state, demo);
+  const { line, word, meter, typing, end } = useWord(state, demo);
   const art = useArt(state);
   const index = kind >= 11 ? Math.max(0, line) : line;
   const text = state.lines[index]?.text?.trim() || '♪';
-  const duration = (state.lines[index + 1]?.ms ?? (state.duration || (state.lines[index]?.ms ?? 0) + 5000))
+  const duration = CORE.cueEnd(state.lines, index, end)
     - (state.lines[index]?.ms ?? 0);
   const words = useMemo(() => text.split(/\s+/), [text]);
   const starts = useMemo(() => ONE_WORD.includes(kind) || kind === 10 || kind === 18
@@ -194,11 +202,11 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const look = LOOKS[kind] ?? LOOKS[0];
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : segment;
   const icons = kind === 5 ? segment.map(BIG.emojiFor) : [];
-  const quick = CORE.fastCue(state.lines, line, true);
+  const quick = CORE.fastCue(state.lines, line, true, end);
   const instant = starts.length > 1 || quick || reduced || !state.playing;
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && start + k <= word);
 
-  if (kind >= 11) return <Stage segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
+  if (kind >= 11) return <Stage end={end} segment={segment} start={start} previous={previous} upcoming={upcoming} paged={starts.length > 1} state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{d < 0 ? previous : upcoming}</p>;
 
@@ -229,7 +237,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
         </i>
       ))}
 
-      {kind === 10 && <Chat lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
+      {kind === 10 && <Chat end={end} lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
         <div className="cover">

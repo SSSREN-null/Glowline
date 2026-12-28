@@ -22,7 +22,10 @@ declare const CORE: {
   phrasePages(words: string[], duration: number): number[];
   bubblePage(words: string[], word: number): { start: number; end: number };
   bubbleTyping(lines: Line[], line: number, now: number, playing: boolean): boolean;
-  fastCue(lines: Line[], index: number, singleWord: boolean): boolean;
+  fastCue(lines: Line[], index: number, singleWord: boolean, end?: number): boolean;
+  cueEnd(lines: Line[], index: number, end: number): number;
+  screenCue(lines: Line[], now: number, end: number, chat: boolean, playing: boolean):
+    { line: number; word: number; typing: boolean; delay: number };
   artSide(pixels: string | null): number;
   lyricAt(lines: Line[], now: number): { line: number; word: number };
   wordProgress(text: string, start: number, next: number, now: number): number[];

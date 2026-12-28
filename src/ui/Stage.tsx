@@ -3,7 +3,7 @@ import type { CSSProperties, RefObject } from 'react';
 import { useLyricFit } from './useLyricFit';
 
 interface Props {
-  segment: string[]; start: number; paged: boolean; previous?: string; upcoming?: string;
+  end: number; segment: string[]; start: number; paged: boolean; previous?: string; upcoming?: string;
   state: GlowState; demo: boolean; line: number; word: number;
   bars: RefObject<HTMLDivElement | null>; meter: RefObject<HTMLDivElement | null>; beat: MotionValue<number>;
   art: { url: string; light: number; colors: string[] };
@@ -21,7 +21,7 @@ function Phrase({ text, active, font, size, weight }: { text: string; active: nu
   )}</p></div>;
 }
 
-export function Stage({ segment, start, paged, previous, upcoming, state, demo, art, line, word, meter, beat, bars }: Props) {
+export function Stage({ end, segment, start, paged, previous, upcoming, state, demo, art, line, word, meter, beat, bars }: Props) {
   const s = state.settings;
   const mode = modes[s.bigStyle - 11];
   const song = state.song;
@@ -36,7 +36,7 @@ export function Stage({ segment, start, paged, previous, upcoming, state, demo, 
   const current = stack ? words[word] ?? words[0] : words.join(' ');
   const before = stack ? words[word - 1] ?? '' : previous;
   const after = stack ? words[word + 1] ?? '' : upcoming;
-  const fast = paged || CORE.fastCue(lines, index, stack);
+  const fast = paged || CORE.fastCue(lines, index, stack, end);
   const id = stack ? index + '-' + word : index + ':' + start;
   const right = mode === 'duet' && index % 2 === 1;
   const font = DATA.FONTS[s.font] || 'system-ui';

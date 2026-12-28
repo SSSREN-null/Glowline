@@ -441,6 +441,26 @@ async function inspectBigScreen() {
       features: [{ name: 'prefers-reduced-motion', value }]
     })));
   await emulateMotion('no-preference');
+  // A 400ms final line with a positive user shift used to end on word one.
+  // Check both renderers, including a rewind and an album change with the
+  // same track title. No media or external playback session is required.
+  for (const bigStyle of [10, 18, 20]) {
+    const tail = { ...sample, lines: [{ ms: 9500, text: 'one two six ten' }],
+      settings: { ...core.DEFAULTS, big: true, bigStyle, shift: 100, english: bigStyle !== 20 } };
+    for (const position of [9600, 9999, 9601]) {
+      const expected = position === 9999 ? 'ten' : 'one';
+      const payload = { ...tail, position, song: { ...sample.song, album: position === 9601 ? 'Alternate' : 'Original' } };
+      for (const view of views) view.send('state', payload);
+      await Promise.all(views.map(view => expectView(view, `() => {
+        const root = document.querySelector('.big.k10, .big.stack, .big.minimal');
+        if (!root || !root.classList.contains('${bigStyle === 10 ? 'k10' : bigStyle === 18 ? 'stack' : 'minimal'}')) return false;
+        const active = root.querySelectorAll('.phrase .lit, .msg[data-active="true"] .newWord');
+        return active.length === 1 && active[0].textContent.trim() === '${expected}' &&
+          active[0].getBoundingClientRect().height > 0;
+      }`, 'short ending ' + bigStyle + ' ' + position)));
+    }
+  }
+  trace('shifted final cue and rewind verified in both views 18');
   const typewriter = { ...sample, playing: true, position: 0, updatedAt: Date.now(),
     settings: { ...core.DEFAULTS, big: true, bigStyle: 6 },
     lines: [{ ms: 0, text: 'a\u0301👩‍💻 következő' }, { ms: 9000, text: 'Vége' }] };

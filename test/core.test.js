@@ -154,3 +154,31 @@ test('phrase pages keep short cues whole, prefer punctuation and retain original
     assert.deepStrictEqual(pages.flat(), tokens);
   }
 });
+
+test('short final cues use the track end, including a shifted lyric clock', () => {
+  const lines = [{ ms: 9500, text: 'one two six ten' }];
+  const end = 10000 - 100;
+  assert.equal(core.fastCue(lines, 0, true, end), true);
+  assert.equal(core.screenCue(lines, 9500, end, false, true).delay, 90);
+  assert.equal(core.screenCue(lines, 9899, end, false, false).word, 3);
+  assert.equal(core.screenCue(lines, 9501, end, false, false).word, 0);
+  assert.equal(core.lyricAt(lines, 9899).word, 0);
+  assert.equal(core.cueEnd(lines, 0, 0), 14500);
+  assert.equal(core.cueEnd(lines, 0, 9400), 14500);
+});
+
+test('screen clock wakes for typing, words, duplicate timestamps and demo wrap', () => {
+  const lines = [{ ms: 2000, text: 'skip' }, { ms: 2000, text: 'two six' }, { ms: 4200, text: 'one two six ten' }];
+  const at = now => core.screenCue(lines, now, 6400, true, true);
+  assert.equal(at(0).delay, 1300);
+  assert.equal(at(1300).typing, true);
+  assert.equal(at(1300).delay, 700);
+  assert.equal(core.screenCue(lines, 1300, 6400, true, false).typing, false);
+  assert.equal(at(2000).line, 1);
+  assert.equal(at(2000).delay, 720);
+  assert.equal(at(2720).word, 1);
+  assert.equal(at(2720).delay, 710);
+  assert.equal(at(6399).word, 3);
+  assert.equal(at(6399).delay, 1);
+  assert.equal(at(0).line, -1);
+});

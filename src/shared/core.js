@@ -82,7 +82,12 @@ function bestMatch(results, seconds) {
 }
 
 // Find the last timestamp at or before playback, including after a seek.
-function lyricAt(lines, now) {
+function cueEnd(lines, index, end) {
+  const start = lines[index]?.ms ?? 0;
+  return lines[index + 1]?.ms ?? (end > start ? end : start + 5000);
+}
+
+function lyricAt(lines, now, end) {
   let lo = 0, hi = lines.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
@@ -92,7 +97,7 @@ function lyricAt(lines, now) {
   const line = lo - 1;
   if (line < 0) return { line, word: 0 };
   const { text, ms } = lines[line];
-  const { offsets, lengths } = wordTiming(text, ms, lines[lo]?.ms ?? ms + 5000);
+  const { offsets, lengths } = wordTiming(text, ms, cueEnd(lines, line, end));
   let left = 0, right = Math.max(0, lengths.length - 1);
   while (left < right) {
     const mid = (left + right) >>> 1;
@@ -160,10 +165,10 @@ function artSide(pixels) {
 }
 
 // Keep a fast cue readable when an entrance would consume most of its time.
-function fastCue(lines, index, singleWord) {
+function fastCue(lines, index, singleWord, end) {
   const line = lines[index];
   if (!line) return false;
-  const ms = (lines[index + 1]?.ms ?? line.ms + 5000) - line.ms;
+  const ms = cueEnd(lines, index, end) - line.ms;
   const count = line.text.trim().split(/\s+/).length;
   return ms < 500 || (singleWord && Math.min(ms, count * 800) * .9 / count < 270);
 }
@@ -214,15 +219,33 @@ function bubblePage(words, word) {
   return { start, end };
 }
 
-function bubbleTyping(lines, line, now, playing) {
+function typingStart(lines, line) {
   const next = lines[line + 1];
-  if (!playing || !next || !next.text.trim()) return false;
-  const start = lines[line]?.ms ?? 0;
-  const gap = next.ms - start;
-  return gap >= 900 && now >= next.ms - Math.min(1150, gap * .35) && now < next.ms;
+  if (!next?.text.trim()) return Infinity;
+  const gap = next.ms - (lines[line]?.ms ?? 0);
+  return gap >= 900 ? next.ms - Math.min(1150, gap * .35) : Infinity;
 }
 
-const api = { phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+function bubbleTyping(lines, line, now, playing) {
+  return playing && now >= typingStart(lines, line) && now < lines[line + 1].ms;
+}
+
+// Wake at the next visible change. The caller also caps the sleep for the
+// progress rail and re-anchors immediately when an IPC snapshot arrives.
+function screenCue(lines, now, end, chat, playing) {
+  const { line, word } = lyricAt(lines, now, end);
+  let wake = lines[line + 1]?.ms ?? (end > now ? end : Infinity);
+  if (line >= 0) {
+    const { ms, text } = lines[line];
+    const { offsets } = wordTiming(text, ms, cueEnd(lines, line, end));
+    if (word + 1 < offsets.length) wake = Math.min(wake, ms + offsets[word + 1]);
+  }
+  const dots = chat && playing ? typingStart(lines, line) : Infinity;
+  if (dots > now) wake = Math.min(wake, dots);
+  return { line, word, typing: dots <= now, delay: Math.max(1, wake - now) };
+}
+
+const api = { screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);
