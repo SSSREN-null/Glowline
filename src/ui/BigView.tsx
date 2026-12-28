@@ -7,7 +7,7 @@ import { Chat } from './Chat';
 
 interface Look { from: TargetAndTransition; to: (sung: boolean, on: boolean, k: number) => TargetAndTransition }
 const pop = { type: 'spring', stiffness: 380, damping: 17, mass: 0.8 } as const;
-const fade = (sung: boolean) => ({ opacity: sung ? 1 : 0.3, filter: sung ? 'blur(0px)' : 'blur(3px)' });
+const fade = (sung: boolean) => ({ opacity: sung ? 1 : 0.56, filter: sung ? 'blur(0px)' : 'blur(.018em)' });
 const hidden = { opacity: 0, filter: 'blur(14px)' };
 
 const LOOKS: Look[] = [
@@ -17,12 +17,12 @@ const LOOKS: Look[] = [
   { from: { ...hidden, rotateX: -90 }, to: (sung, on) => ({ ...fade(sung), rotateX: 0, y: on ? -10 : 0 }) },
   { from: { ...hidden, y: 90 }, to: sung => sung
     ? { opacity: 1, filter: 'blur(0px)', y: 0 }
-    : { opacity: 0.32, filter: 'blur(2px)', y: 20 } },
+    : { opacity: 0.52, filter: 'blur(.018em)', y: 20 } },
   { from: { ...hidden, scale: 0.4 }, to: (sung, on) => ({ ...fade(sung), scale: on ? 1.25 : 1, y: on ? [0, -22, 0] : 0 }) },
   { from: {}, to: () => ({}) },
   { from: { opacity: 0, y: '-70cqh', rotate: -40 }, to: (sung) => (sung ? { opacity: 1, y: 0, rotate: 0, scaleY: [1, 1, 0.6, 1.15, 1] } : { opacity: 0, y: '-70cqh', rotate: -40 }) },
   { from: { ...hidden, scale: 0.02, rotate: 25 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
-  { from: { opacity: 0, x: -60, skewX: 45 }, to: (sung, on) => ({ opacity: sung ? 1 : 0.3, x: on ? [-30, 22, -12, 6, 0] : 0, skewX: on ? [35, -25, 12, 0] : 0 }) },
+  { from: { opacity: 0, x: -60, skewX: 45 }, to: (sung, on) => ({ opacity: sung ? 1 : 0.53, x: on ? [-30, 22, -12, 6, 0] : 0, skewX: on ? [35, -25, 12, 0] : 0 }) },
 ];
 const ONE_WORD = [1, 8];
 const clusters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -82,10 +82,13 @@ function useArt(state: GlowState) {
     const n = CORE.accent(state.settings) || 0xa855f7;
     const own = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     const css = (c: number[]) => `rgb(${c.join()})`;
+    // Cap the brightness of moving background layers only. Album art and
+    // foreground accents keep their original colors.
+    const light = ([r, g, b]: number[]) => (.2126 * r + .7152 * g + .0722 * b) / 255;
     const side = CORE.artSide(cover);
     const pixels = side ? cover : portrait;
     const size = side || CORE.artSide(portrait);
-    if (!pixels || !size) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
+    if (!pixels || !size) return { url: '', light: light(own), colors: [css(own), '#3b4cca', '#c2367a'] };
     const bytes = atob(pixels);
 
     const canvas = document.createElement('canvas');
@@ -114,7 +117,7 @@ function useArt(state: GlowState) {
     }
     // A one-color cover gets lighter and darker shades of that color.
     while (found.length < 3) found.push(found[0].map((v) => Math.round(found.length === 1 ? v * 0.55 : v + (255 - v) * 0.3)));
-    return { url: canvas.toDataURL(), colors: found.map(css) };
+    return { url: canvas.toDataURL(), light: Math.max(...found.map(light)), colors: found.map(css) };
   }, [cover, portrait, state.settings.color, state.settings.custom]);
 }
 
@@ -190,7 +193,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{state.lines[line + d]?.text}</p>;
 
   return (
-    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], '--veil': .16 + .52 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
         {art.colors.map((color, n) => (
           <div key={n} className="blob" style={{
@@ -229,6 +232,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
           animate={{ x: `${Math.cos(n * 0.449) * (18 + (n % 4) * 7)}cqh`, y: `${Math.sin(n * 0.449) * (14 + (n % 3) * 6)}cqh`, opacity: 0, scale: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }} />
       ))}
+      {kind !== 10 && kind !== 6 && <div className="reading-light" aria-hidden="true" />}
       {kind !== 10 && <motion.div className="stage" style={{ scale: textScale, perspective: 900 }}>
         {s.showNext && (kind === 2 || kind === 3 || kind === 6) && side(-1)}
         <div className="cueArea">

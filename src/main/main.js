@@ -358,19 +358,31 @@ async function inspectBigScreen() {
       throw Error('Screen check failed: ' + label + ' ' + details);
     }
   }
-  for (const [width, height] of [[640, 360], [320, 480]]) {
+  const white = { ...fixture.song, cover: Buffer.alloc(256 * 256 * 4, 255).toString('base64') };
+  for (const [width, height] of [[640, 360], [320, 480], [840, 360]]) {
     await preview.executeJavaScript(`Object.assign(document.getElementById('hero').style,
       { width: '${width}px', height: '${height}px', maxHeight: 'none' }); true`);
     for (let bigStyle = 0; bigStyle < names.length; bigStyle++) {
       if (bigStyle === 10) continue; // Chat has its own page and seek assertions below.
       const single = [1, 8, 18].includes(bigStyle);
       const lines = single ? [{ ms: 2000, text: 'Árvíztűrőmegszentségteleníthetetlenségeskedéseitekért' }] : fixture.lines;
-      const payload = { ...fixture, lines, settings: { ...core.DEFAULTS, big: true, bigStyle, size: 96, english: false } };
+      const payload = { ...fixture, lines, song: width === 840 ? white : fixture.song, settings: { ...core.DEFAULTS, big: true, bigStyle, size: 96, english: width === 840 } };
       preview.send('state', payload);
       await expectView(preview, `() => {
         const card = document.querySelectorAll('.screen-choices button');
         const box = document.querySelector('#hero .lineBox, #hero .phrase');
         const p = box?.firstElementChild;
+        const root = document.querySelector('#hero .big');
+        if (${width} === 840 && root) {
+          const veil = root.querySelector('.reading-light');
+          const aura = root.querySelector('.aura');
+          if (veil && Number(getComputedStyle(veil).opacity) < .65) return false;
+          if (aura && Number(getComputedStyle(aura).opacity) > .25) return false;
+          if ([2,3,11,17].includes(${bigStyle})) {
+            const cover = root.querySelector('.cover, .sleeve')?.getBoundingClientRect();
+            if (!cover || !box || cover.right > box.getBoundingClientRect().left) return false;
+          }
+        }
         return card.length === 21 && card[${bigStyle}].getAttribute('aria-pressed') === 'true' &&
           p && p.textContent.includes('Árvíztűrő') && p.offsetHeight > 0 &&
           p.offsetHeight <= box.clientHeight + 1 && p.offsetWidth <= box.clientWidth + 1 &&
@@ -483,7 +495,7 @@ async function inspectBigScreen() {
   page.send('state', snapshot());
   await expectView(preview, "() => !document.querySelector('#hero .big') && document.querySelectorAll('.card').length === 37", 'windowed gallery');
   await expectView(page, "() => !document.querySelector('#big .big') && !document.querySelector('#c').hidden", 'windowed canvas');
-  trace('preview fit verified 40; bubble page and seek verified 4; windowed mode restored');
+  trace('preview fit verified 60; white cover and ultrawide verified; bubble page and seek verified 6; windowed mode restored');
 }
 
 async function inspectMenu() {

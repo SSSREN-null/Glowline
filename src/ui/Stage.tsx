@@ -5,7 +5,7 @@ import { useLyricFit } from './useLyricFit';
 interface Props {
   state: GlowState; demo: boolean; line: number; word: number;
   bars: RefObject<HTMLDivElement | null>; meter: RefObject<HTMLDivElement | null>; beat: MotionValue<number>;
-  art: { url: string; colors: string[] };
+  art: { url: string; light: number; colors: string[] };
 }
 
 const modes = ['cinema', 'eclipse', 'synth', 'editorial', 'duet', 'prism', 'photo', 'stack', 'spectrum', 'minimal'];
@@ -46,7 +46,7 @@ export function Stage({ state, demo, art, line, word, meter, beat, bars }: Props
   const label = demo ? (s.english ? 'PREVIEW' : 'ELŐNÉZET') : state.playing ? heading : (s.english ? 'PAUSED' : 'SZÜNET');
   return (
     <div className={['big', 'show', mode, right ? 'answer' : '', !state.playing ? 'paused' : '', s.eco ? 'eco' : ''].join(' ')}
-      style={{ '--art': art.colors[0], '--b': art.colors[1], '--c': art.colors[2], '--face': font, opacity: s.opacity / 100 } as CSSProperties}>
+      style={{ '--art': art.colors[0], '--wash': .5 - .27 * art.light, '--b': art.colors[1], '--c': art.colors[2], '--face': font, opacity: s.opacity / 100 } as CSSProperties}>
       <motion.div className="aura" style={{ scale: gain }} />
       <div className="set-design" aria-hidden="true">
         {mode === 'eclipse' && <motion.div className="orb" style={{ scale: gain }} />}

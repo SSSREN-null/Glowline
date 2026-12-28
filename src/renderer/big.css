@@ -81,9 +81,9 @@
 
 /* The extended collection uses container units so the stage in the settings
    window has the same composition as the desktop. */
-.big.show { background:#090a12; font-family:"Segoe UI",system-ui,sans-serif; isolation:isolate; color:#f8f8ff; --accent:color-mix(in srgb,var(--art) 42%,white); --type: min(9cqh,7cqw) }
+.big.show { background:#090a12; font-family:"Segoe UI",system-ui,sans-serif; isolation:isolate; color:#f8f8ff; --accent:color-mix(in srgb,var(--art) 32%,white); --type: min(9cqh,7cqw) }
 .show .aura,.show .set-design { position:absolute; inset:0; pointer-events:none; overflow:hidden }
-.show .aura { inset:-8%; background:radial-gradient(ellipse at 12% 65%,var(--art),transparent 56%),radial-gradient(ellipse at 92% 16%,var(--b),transparent 54%),linear-gradient(125deg,#070911 45%,var(--c)); opacity:.46 }
+.show .aura { inset:-8%; background:radial-gradient(ellipse at 12% 65%,var(--art),transparent 56%),radial-gradient(ellipse at 92% 16%,var(--b),transparent 54%),linear-gradient(125deg,#070911 45%,var(--c)); opacity:var(--wash) }
 .show .topline,.show .bottomline { position:absolute; left:5cqw; right:5cqw; display:flex; align-items:center; justify-content:space-between; z-index:3; font-size:min(2.1cqh,2.1cqw) }
 .show .topline { top:5cqh; font-weight:650; letter-spacing:.18em; text-transform:uppercase }
 .show .indicator { display:flex; align-items:center; gap:1.2em }
@@ -109,8 +109,8 @@
 .show .phrase p { width:100%; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:center; gap:0 .31em; font-family:var(--face),sans-serif; font-size:var(--type); font-weight:700; line-height:1.25; margin:0; letter-spacing:-.025em }
 .show .phrase span { display:inline-block; max-width:100%; overflow-wrap:anywhere; transition:opacity .19s,color .2s,translate .22s; padding-block:.025em }
 .show .lit { color:var(--accent); translate:0 -.045em }
-.show .future { opacity:.53 }
-.show .context { position:absolute; left:0; right:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; opacity:.48; font-size:min(3.2cqh,4cqw); line-height:1.45; font-weight:500 }
+.show .future { opacity:.62 }
+.show .context { position:absolute; left:0; right:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; opacity:.64; font-size:min(3.2cqh,4cqw); line-height:1.45; font-weight:500 }
 .show .previous { top:4% }
 .show .upcoming { bottom:4% }
 .cinema .sleeve,.photo .sleeve { display:block; border-radius:1.8cqh; overflow:hidden; box-shadow:0 3cqh 9cqh #0007 }
@@ -146,7 +146,7 @@
 .photo .sleeve strong { color:#352f2d; text-align:center; padding-top:2cqh; font:italic 3.2cqh Georgia,serif }
 .photo .phrase p { font-family:Georgia,serif; font-weight:400 }
 .stack .phrase p { font-size:min(24cqh,19cqw); text-transform:uppercase; font-weight:900; line-height:1.06 }
-.stack .context { font-weight:800; font-size:8cqh; line-height:1; opacity:.2; text-transform:uppercase }
+.stack .context { font-weight:800; font-size:8cqh; line-height:1; opacity:.43; text-transform:uppercase }
 .stack .previous { top:1% }
 .stack .upcoming { bottom:1% }
 .spectrum .bars { position:absolute; inset:58% 5% 20%; display:flex; align-items:center; justify-content:space-evenly; gap:.4cqw }
@@ -156,7 +156,7 @@
 .big.minimal { background:#101112; color:#f6f6f4; --accent:white; --type:min(8cqh,6cqw) }
 .minimal .phrase p { font-family:"Segoe UI",sans-serif; font-weight:500; letter-spacing:-.035em }
 .minimal .lit { border-bottom:.045em solid currentColor }
-.minimal .future { opacity:.31 }
+.minimal .future { opacity:.52 }
 .show.eco *,.show.paused * { animation-play-state:paused!important }
 @container (aspect-ratio < 6/5) {
   .cinema .sleeve,.photo .sleeve { width:min(23cqh,44cqw); top:24%; left:50%; translate:-50% -50% }
@@ -191,7 +191,7 @@
 }
 .big.k10 .mine .bubble {
   color:white;
-  background:linear-gradient(145deg,color-mix(in srgb,var(--chat-accent) 46%,#101529),color-mix(in srgb,var(--chat-accent) 30%,#090f23));
+  background:linear-gradient(145deg,color-mix(in srgb,var(--chat-accent) 36%,#101529),color-mix(in srgb,var(--chat-accent) 30%,#090f23));
   box-shadow:inset 0 0 0 .11cqh #ffffff3b,0 1cqh 3cqh #0004;
 }
 .big.k10 .bubble span { min-width:0; white-space:normal }
@@ -276,4 +276,23 @@
 @keyframes glow-type { from { opacity:0 } to { opacity:1 } }
 @media (prefers-reduced-motion:reduce) {
   .big.k6 .glyph { animation:none }
+}
+
+.big .reading-light {
+  position:absolute; inset:0; pointer-events:none; opacity:var(--veil);
+  background:linear-gradient(transparent,#070812 24%,#070812 76%,transparent);
+}
+.big:is(.k2,.k3) .reading-light { background:linear-gradient(90deg,transparent 30%,#070812 50%) }
+@container (aspect-ratio < 1/1) {
+  .big:is(.k2,.k3) .reading-light { background:linear-gradient(transparent 25%,#070812 42%) }
+}
+:is(.prism,.synth) .set-design::after {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(#08081850,#080818aa 35%,#080818aa 63%,#08081850);
+}
+@container (aspect-ratio > 2/1) {
+  .big.k2 .cover,.big.k3 .cover { left:24%; translate:-50% -50% }
+  .cinema .sleeve,.photo .sleeve { left:22%; translate:-50% -50% }
+  .show:not(.cinema,.photo) .lines { inset-inline:max(7cqw,50cqw - 90cqh) }
+  .big:not(.k2,.k3,.k6) .cueArea { inset-inline:max(8cqw,50cqw - 90cqh) }
 }
