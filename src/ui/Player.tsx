@@ -1,5 +1,6 @@
+import { useAlbumImage } from './useAlbumImage';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { animate } from './draw';
 import { tr } from './text';
 
@@ -37,22 +38,7 @@ export function Player({ state }: { state: GlowState }) {
   const track = JSON.stringify([song.title, song.artist, song.album, song.apple]);
   const pixels = song.cover || song.portrait?.pixels || null;
   const art = useMemo(() => decode(pixels), [pixels]);
-  const [large, setLarge] = useState<{ key: number; url: string } | null>(null);
-  useEffect(() => {
-    const key = song.artKey;
-    setLarge(null);
-    if (!key) return;
-    let live = true;
-    void glow.menuArt(key).then(async url => {
-      if (!live || !url) return;
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      if (live) setLarge({ key, url });
-    }).catch(() => {}); // Keep the already visible session thumbnail.
-    return () => { live = false; };
-  }, [song.artKey]);
-  const src = large && large.key === song.artKey ? large.url : art?.url;
+  const src = useAlbumImage(song.artKey, art?.url ?? '');
   const progress = useRef<HTMLDivElement>(null);
   const elapsed = useRef<HTMLSpanElement>(null);
   useEffect(() => {

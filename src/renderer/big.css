@@ -10,9 +10,6 @@
 .big .line span { display:inline-block; position:relative }
 .big .line b { font-weight:inherit }
 .big .side { margin:0; font-size:3.6cqh; opacity:.62; text-align:center }
-.big .badge { position:absolute; top:3cqh; right:2cqw; display:flex; gap:1cqw; align-items:center; padding:1cqh 2cqh 1cqh 1cqh; border-radius:6cqh; background:#0a0c1e80; font:2cqh "Segoe UI",sans-serif }
-.big .badge img, .big .badge span { width:5cqh; height:5cqh; border-radius:50% }
-.big .badge small { display:block; opacity:.65 }
 .big .star { position:absolute; left:50%; top:50%; width:.6cqh; height:.6cqh; border-radius:50%; background:#fff }
 .big .float { position:absolute; top:0; font-size:6cqh; font-style:normal; opacity:.35 }
 .big.k0 .line { font:italic 700 8.2cqh Georgia,serif }
@@ -56,10 +53,6 @@
 .big.k10 .cover { display:none }
 
 /* Safe margins shared by the original styles and compact preview. */
-.big .badge { max-width:76cqw; z-index:4 }
-.big .badge div { min-width:0 }
-.big .badge b,.big .badge small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-.big .badge img,.big .badge span { flex:none }
 .big .line span,.big .bubble span { max-width:100%; overflow-wrap:anywhere }
 .big .side { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere }
 .big .chat { left:50%; transform:translateX(-50%); width:min(90cqh,88cqw); overflow:clip; padding:4cqh 3cqw; mask-image:linear-gradient(transparent,#000 12%) }
@@ -233,7 +226,9 @@
 .big.k5 .line em { font-size:.92em; bottom:94% }
 .big.k5 .line { row-gap:1.06em }
 .big.k1 .cueArea { inset:14% 6% 27% }
-.big.k0 .cover { opacity:.28 }
+.big.k0 .cover { opacity:.52 }
+.big.k0 .cover img { border-radius:1.75cqh; box-shadow:0 1.5cqh 5cqh #0006,0 0 0 1px #ffffff20 }
+.big.k0 .reading-light { background:linear-gradient(transparent 25%,#070812c9 47%,#070812c9 54%,transparent 75%) }
 .big.k0 .line { text-shadow:0 .05em .24em #080814d9 }
 .big.k6 .line { font-variant-ligatures:none }
 @container (aspect-ratio < 1/1) {
@@ -468,4 +463,45 @@
 .big.k10 .chat[data-still=true] .msg { transition:none }
 @media (prefers-reduced-motion:reduce) {
   .big.k10 .chat-light i,.big.k10 .chat * { animation:none!important; transition:none!important }
+}
+
+/* Track information stays in the header safe area. Square artwork keeps the
+   complete sleeve visible, including the bottom edge of session thumbnails. */
+.big .badge {
+  --signal:#68eba0; --unit:min(1cqh,1.56cqw);
+  position:absolute; z-index:4; top:2cqh; right:2cqw; display:flex; align-items:center;
+  gap:1.25em; padding:.82em 1.7em .82em .82em; max-width:min(53cqw,52em);
+  font:normal var(--unit)/1.15 "Segoe UI",system-ui,sans-serif; text-align:left;
+  color:#fff; border:1px solid #ffffff24; border-radius:1.75em;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--art) 21%,#0d0e19),#0b0d17ec 88%);
+  box-shadow:inset 0 1px #ffffff0f,0 .75em 2.5em #0003;
+}
+.big .badge[data-service=apple] { --signal:#ff91a9 }
+.big .badge img,.big .badge>span {
+  display:grid; place-items:center; flex:none; width:7.2em; height:7.2em; object-fit:contain;
+  border-radius:1.04em; box-shadow:0 .25em .8em #0005,0 0 0 1px #ffffff1a; background:#0c0d16;
+}
+.big .badge>span::first-letter { font-size:2em }
+.big .badge .track-info { display:grid; min-width:0; gap:.3em; grid-template-columns:minmax(0,1fr) }
+.big .badge .track-source { display:flex; align-items:center; gap:.6em; color:var(--signal);
+  font-size:1.12em; font-weight:700; letter-spacing:.13em; text-transform:uppercase; white-space:nowrap; overflow:hidden }
+.big .badge em { font:inherit; letter-spacing:.06em; color:#d5d7e4; border-left:1px solid #ffffff54; padding-left:.65em }
+.big .badge b,.big .badge small { display:block; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.big .badge b { font-size:2.28em; font-weight:700; line-height:1.22; letter-spacing:-.021em }
+.big .badge small { font-size:1.65em; color:#d9dce8; line-height:1.22; font-weight:450 }
+.big .badge .track-bars { display:flex; gap:.16em; align-items:center; height:1em; flex:none }
+.big .badge .track-bars i { width:.2em; min-width:1px; border-radius:1em; height:100%; background:currentColor }
+.big .track-bars i:nth-child(odd) { height:54% }
+.big .track-bars i:nth-child(3) { height:76% }
+@media (prefers-reduced-motion:no-preference) {
+  .big:not(.eco,.paused) .badge { animation:track-arrive .42s cubic-bezier(.16,.85,.25,1) both }
+  .big:not(.eco,.paused) .track-bars i { animation:track-level .66s ease-in-out infinite alternate }
+  .big:not(.eco,.paused) .track-bars i:nth-child(2) { animation-delay:-.37s; animation-duration:.48s }
+  .big:not(.eco,.paused) .track-bars i:nth-child(3) { animation-delay:-.6s }
+  .big:not(.eco,.paused) .track-bars i:nth-child(4) { animation-delay:-.12s; animation-duration:.52s }
+}
+@keyframes track-arrive { from { opacity:.2; transform:translateY(-1.3cqh) } to { opacity:1; transform:none } }
+@keyframes track-level { from { transform:scaleY(.28) } to { transform:scaleY(1) } }
+@container (aspect-ratio < 1/1) {
+  .big .badge { max-width:80cqw; right:4cqw }
 }

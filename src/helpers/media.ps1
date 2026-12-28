@@ -42,9 +42,9 @@ function Read-Cover($thumb) {
         if ($memory.Length -le 0 -or $memory.Length -gt 5242880) {return}
         $memory.Position=0
         $image=[Drawing.Image]::FromStream($memory)
-        # Keep the regular overlay bitmap small. Send a lossless menu image
+        # Keep the regular overlay bitmap small. Send one lossless high-resolution image
         # only once per track, and only when Windows provides extra detail.
-        $side=[Math]::Min(512,[Math]::Min($image.Width,$image.Height))
+        $side=[Math]::Min(1024,[Math]::Min($image.Width,$image.Height))
         $x=[int](($image.Width-[Math]::Min($image.Width,$image.Height))/2)
         $y=[int](($image.Height-[Math]::Min($image.Width,$image.Height))/2)
         $edge=[Math]::Min($image.Width,$image.Height)

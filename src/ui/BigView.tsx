@@ -2,6 +2,7 @@
 import { AnimatePresence, motion, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { useLyricFit } from './useLyricFit';
+import { useAlbumImage } from './useAlbumImage';
 import { Stage } from './Stage';
 import { Chat } from './Chat';
 
@@ -121,7 +122,9 @@ function LineBox({ text, settings, children }: { text: string; settings: Setting
 }
 
 export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
-  const art = useArt(state);
+  const thumbnail = useArt(state);
+  const url = useAlbumImage(state.song?.artKey, thumbnail.url);
+  const art = url === thumbnail.url ? thumbnail : { ...thumbnail, url };
   // Retain the palette layer across track changes so the outgoing colors
   // can blend into the next sleeve, while all timed words reset immediately.
   return <div className="album-light" data-blend={state.playing && !state.settings.eco}
@@ -302,9 +305,19 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
 
       {line < 0 && (kind !== 10 || !typing) && <div className="intro">{state.lines[0]?.text}</div>}
       {state.song?.title && (
-        <motion.div className="badge" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
-          {cover}<div><b>{state.song.title}</b><small>{state.song.artist}</small></div>
-        </motion.div>
+        <aside className="badge" aria-label={s.english ? 'Track information' : 'Daladatok'}
+          data-service={state.song.apple ? 'apple' : 'spotify'}>
+          {art.url ? <img alt="" src={art.url} draggable={false} /> : <span aria-hidden="true">♪</span>}
+          <div className="track-info">
+            <div className="track-source">
+              <i className="track-bars" aria-hidden="true"><i /><i /><i /><i /></i>
+              {state.song.apple ? 'Apple Music' : 'Spotify'}
+              {!state.playing && <em>{s.english ? 'Paused' : 'Szünet'}</em>}
+            </div>
+            <b title={state.song.title}>{state.song.title}</b>
+            <small title={state.song.artist}>{state.song.artist || state.song.album}</small>
+          </div>
+        </aside>
       )}
     </div>
   );

@@ -129,7 +129,7 @@ class Player {
       || s.apple !== (f[3] === 'apple')) return;
     s.cover = f[4];
     const png = f[5];
-    this.menuArt = png && png.length <= 1600000 && png.startsWith('iVBORw0KGgo') &&
+    this.menuArt = png && png.length <= 5700000 && png.startsWith('iVBORw0KGgo') &&
       !/[^A-Za-z0-9+/=]/.test(png) ? 'data:image/png;base64,' + png : null;
     s.artKey = this.menuArt ? ++this.artSerial : 0;
     this.onChange();

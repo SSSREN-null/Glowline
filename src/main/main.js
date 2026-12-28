@@ -287,7 +287,8 @@ function mediaKey(code) {
 
 ipcMain.handle('state', () => snapshot());
 ipcMain.handle('menu-art', (event, key) =>
-  event.sender === menu?.webContents && key === player.song.artKey ? player.menuArt : null);
+  (event.sender === menu?.webContents || event.sender === overlay?.webContents) &&
+  Number.isSafeInteger(key) && key > 0 && key === player.song.artKey ? player.menuArt : null);
 ipcMain.on('change', (_e, patch) => {
   if (patch?.favorites !== undefined && typeof patch.favorites !== 'bigint') delete patch.favorites;
   change(patch);
@@ -484,6 +485,32 @@ async function inspectBigScreen() {
         document.querySelector('#keys button:nth-child(2)')?.getAttribute('aria-label') === 'Play' &&
         document.querySelector('#player #title')?.textContent === 'Next';
     }`, 'menu artwork fallback and pause');
+    const largeKey = artKey + 1;
+    player.song.artKey = largeKey;
+    player.menuArt = nativeImage.createFromBitmap(Buffer.alloc(1024 * 1024 * 4, 192),
+      { width: 1024, height: 1024 }).toDataURL();
+    const hd = { ...card, playing: false, song: { ...card.song, title: 'Árvíztűrő '.repeat(16),
+      artist: 'Long artist '.repeat(16), artKey: largeKey }, settings: { ...card.settings, big: true, bigStyle: 0 } };
+    for (const view of views) view.send('state', hd);
+    await Promise.all(views.map(view => expectView(view, `() => {
+      const root = document.querySelector('.big.k0');
+      const badge = root?.querySelector('.badge');
+      const cover = root?.querySelector('.cover img');
+      const icon = badge?.querySelector('img');
+      if (!badge || icon?.naturalWidth !== 1024 || cover?.naturalWidth !== 1024) return false;
+      const rect = badge.getBoundingClientRect(), screen = root.getBoundingClientRect();
+      return rect.right <= screen.right && rect.top >= screen.top && rect.bottom < screen.top + screen.height * .15 &&
+        badge.querySelector('.track-source')?.textContent.includes('Szünet') &&
+        badge.querySelector('b').scrollWidth > badge.querySelector('b').clientWidth &&
+        badge.querySelector('small').scrollWidth > badge.querySelector('small').clientWidth &&
+        getComputedStyle(icon).objectFit === 'contain';
+    }`, '1024px sleeve and track card')));
+    for (const view of views) view.send('state', { ...hd, song: { ...sample.song, title: 'Changed' } });
+    await Promise.all(views.map(view => expectView(view, `() =>
+      document.querySelector('.badge b')?.textContent === 'Changed' &&
+      document.querySelector('.badge img')?.naturalWidth === 256 &&
+      document.querySelector('.k0 .cover img')?.naturalWidth === 256`, 'no stale full-screen sleeve')));
+    trace('HD sleeve and track card verified 1024px, long title, artist and fallback in both views');
     trace('menu artwork verified 512px, fallback 256px, spin, pause and bilingual controls');
   } finally {
     delete player.song.artKey;
