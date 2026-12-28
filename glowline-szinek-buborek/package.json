@@ -1,0 +1,57 @@
+{
+  "name": "glowline",
+  "productName": "Glowline",
+  "version": "26.0.0",
+  "description": "Synced lyrics floating over your Windows desktop",
+  "author": "SSSREN",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build": "esbuild src/ui/main.tsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=src/renderer/menu.bundle.js && esbuild src/ui/overlayBig.tsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=src/renderer/big.bundle.js",
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && electron .",
+    "test": "node --test",
+    "dist": "npm run build && electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "framer-motion": "15.0.3",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.0",
+    "typescript": "6.0.3"
+  },
+  "build": {
+    "appId": "hu.sssren.glowline",
+    "files": [
+      "src/**/*",
+      "!src/helpers/**",
+      "!src/ui/**",
+      "assets/fonts/**",
+      "assets/icons/**"
+    ],
+    "extraResources": [
+      {
+        "from": "src/helpers",
+        "to": "helpers"
+      },
+      {
+        "from": "assets/icons",
+        "to": "icons"
+      }
+    ],
+    "win": {
+      "icon": "assets/icons/2.ico",
+      "target": [
+        "portable",
+        "zip"
+      ]
+    },
+    "portable": {
+      "artifactName": "Glowline-v${version}-portable.exe"
+    },
+    "artifactName": "Glowline-v${version}-win.${ext}"
+  }
+}

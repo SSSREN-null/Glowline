@@ -1,0 +1,337 @@
+// Glowline: synced lyrics floating over your Windows desktop (Electron edition).
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, shell, globalShortcut, nativeImage } = require('electron');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const readline = require('readline');
+const core = require('../shared/core');
+const DATA = require('../shared/data');
+const { Player } = require('./player');
+
+app.setName('Glowline');
+app.setAppUserModelId('hu.sssren.glowline');
+if (!app.requestSingleInstanceLock()) app.exit(0);
+
+const resource = (...p) => app.isPackaged
+  ? path.join(process.resourcesPath, ...p)
+  : path.join(__dirname, '..', p[0] === 'helpers' ? '' : '../assets', ...p);
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.txt');
+
+let settings = { ...core.DEFAULTS };
+let overlay = null;
+let menu = null;
+let tray = null;
+let hidden = false;
+let quitting = false;
+let saveTimer = null;
+const helpers = new Map();
+const portraits = new Map();
+let portraitFor = '';
+
+const player = new Player({ onChange: () => { broadcast(); lookupPortrait(); syncMeter(); }, getShift: () => settings.shift });
+
+const powershell = (script, extra = {}) => spawn('powershell.exe',
+  ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', resource('helpers', script)],
+  { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], ...extra });
+
+/** Runs a line-printing helper and restarts it if it stops. */
+function keepRunning(script, onLine) {
+  if (helpers.has(script) || quitting) return;
+  const child = powershell(script);
+  helpers.set(script, child);
+  readline.createInterface({ input: child.stdout }).on('line', onLine);
+  const restart = () => {
+    if (helpers.get(script) !== child) return;
+    helpers.delete(script);
+    if (!quitting) setTimeout(() => keepRunning(script, onLine), 8000);
+  };
+  child.on('error', restart);
+  child.on('exit', restart);
+}
+function stopHelper(script) {
+  const child = helpers.get(script);
+  helpers.delete(script);
+  child?.kill();
+}
+
+function syncMeter() {
+  const wanted = settings.beat && player.playing && !hidden && player.lines.length > 0;
+  if (wanted) keepRunning('meter.ps1', (line) => overlay?.webContents.send('level', Number(line) || 0));
+  else {
+    stopHelper('meter.ps1');
+    overlay?.webContents.send('level', 0);
+  }
+}
+
+function lookupPortrait() {
+  const s = player.song;
+  if (s.apple || !s.title.trim() || !s.artist.trim() || s.portrait) return;
+  const key = `${s.title}\n${s.artist}`;
+  const hit = portraits.get(key);
+  if (hit && hit.until > Date.now()) {
+    if (hit.portrait) { s.portrait = hit.portrait; broadcast(); }
+    return;
+  }
+  if (portraitFor === key) return;
+  portraitFor = key;
+  setTimeout(() => {
+    if (portraitFor !== key || player.song.title !== s.title) { portraitFor = ''; return; }
+    let out = '';
+    const child = powershell('artist.ps1', { env: { ...process.env, GLOW_TITLE: s.title, GLOW_ARTIST: s.artist } });
+    child.stdout.on('data', (d) => { out += d; });
+    child.on('error', () => { portraitFor = ''; });
+    child.on('close', () => {
+      const [id, pixels] = out.trim().split('|');
+      const portrait = /^[A-Za-z0-9]{22}$/.test(id) && pixels?.length === 49152 ? { id, pixels } : null;
+      portraits.set(key, { portrait, until: Date.now() + (portrait ? 3600000 : 180000) });
+      if (portraits.size > 32) portraits.delete(portraits.keys().next().value);
+      portraitFor = '';
+      if (portrait && player.song.title === s.title && player.song.artist === s.artist) {
+        player.song.portrait = portrait;
+        broadcast();
+      }
+    });
+  }, 750);
+}
+
+function statusText() {
+  const en = settings.english;
+  const t = player.track;
+  switch (player.status) {
+    case 'starting': return en ? 'Starting Glowline…' : 'Indul a Glowline…';
+    case 'idle': return en ? 'Play a song in Spotify or Apple Music' : 'Indíts el egy számot a Spotifyban vagy az Apple Musicban';
+    case 'fail': return en ? 'Windows media controls unavailable' : 'Nem sikerült olvasni a Windowsból.';
+    case 'caption': return `${player.song.title} - ${player.song.artist}`;
+    case 'none': return `${t} · ${en ? 'No synced lyrics' : 'Nincs időzített dalszöveg'}`;
+    case 'error': return `${t} · ${en ? 'Lyrics unavailable' : 'Nem sikerült letölteni a dalszöveget'}`;
+    default: return t;
+  }
+}
+
+const snapshot = () => ({
+  settings, hidden, song: player.song, track: player.track, lines: player.lines, local: player.local,
+  status: statusText(), kind: player.status, position: player.position, correction: player.correction,
+  updatedAt: player.updatedAt, duration: player.duration, playing: player.playing, captionOnly: player.captionOnly,
+});
+function broadcast() {
+  const state = snapshot();
+  for (const win of [overlay, menu]) win?.webContents.send('state', state);
+}
+
+/** The strip of the screen the lyrics live in (sizes are in physical pixels, like in v25). */
+function placeOverlay() {
+  if (!overlay) return;
+  const display = screen.getPrimaryDisplay();
+  const area = display.workArea;
+  const k = display.scaleFactor;
+  const chat = settings.style === 36 && player.lines.length > 0;
+  let { x, width } = area;
+  let height;
+  const big = settings.big && player.lines.length > 0;
+  if (big) height = area.height;
+  else if (chat) {
+    width = Math.min(area.width, Math.round(core.clamp(settings.size * 17, 460, 1320) / k));
+    x += Math.round(((area.width - width) * settings.align) / 2);
+    height = Math.min(area.height, Math.round((settings.size * 8) / k));
+  } else height = Math.round((settings.size * 9) / 2 / k);
+  const y = big ? area.y : [area.y, area.y + Math.round((area.height - height) / 2), area.y + area.height - height][settings.place];
+  const next = { x, y, width, height };
+  const now = overlay.getBounds();
+  if (Object.keys(next).some((key) => next[key] !== now[key])) {
+    // Windows will not shrink a non-resizable window.
+    overlay.setResizable(true);
+    overlay.setBounds(next);
+    overlay.setResizable(false);
+  }
+  if (hidden) overlay.hide();
+  else if (!overlay.isVisible()) overlay.showInactive();
+}
+
+const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false };
+const page = (name) => path.join(__dirname, '..', 'renderer', name);
+const iconPath = () => resource('icons', `${settings.icon}.ico`);
+
+function createOverlay() {
+  overlay = new BrowserWindow({
+    width: 800, height: 240, frame: false, transparent: true, resizable: false, movable: false, focusable: false,
+    skipTaskbar: true, hasShadow: false, show: false, webPreferences,
+  });
+  overlay.setAlwaysOnTop(true, 'screen-saver');
+  overlay.setIgnoreMouseEvents(true);
+  overlay.loadFile(page('overlay.html'));
+  overlay.once('ready-to-show', () => { placeOverlay(); broadcast(); });
+}
+
+function showMenu() {
+  if (menu) {
+    if (menu.isMinimized()) menu.restore();
+    menu.show();
+    menu.focus();
+    return;
+  }
+  menu = new BrowserWindow({
+    // Frameless and transparent, so the page can draw its own title bar and rounded corners (also on Windows 10).
+    // Windows cannot resize or maximize such a window natively: toggleMaximize does it by hand.
+    width: 1180, height: 780, frame: false, transparent: true, resizable: false, maximizable: false, title: 'Glowline',
+    icon: iconPath(), show: false, webPreferences,
+  });
+  restoreBounds = null;
+  menu.setMenu(null);
+  menu.webContents.on('console-message', (e) => trace(`menu console: ${e.message}`));
+  menu.loadFile(page('menu.html'));
+  menu.once('ready-to-show', () => { menu.show(); broadcast(); });
+  menu.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  menu.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Closing only destroys the window; Glowline stays next to the clock.
+  menu.on('closed', () => { menu = null; });
+}
+
+let restoreBounds = null;
+function toggleMaximize() {
+  if (!menu) return;
+  const next = restoreBounds || screen.getDisplayMatching(menu.getBounds()).workArea;
+  restoreBounds = restoreBounds ? null : menu.getBounds();
+  menu.setResizable(true);
+  menu.setBounds(next);
+  menu.setResizable(false);
+  menu.webContents.send('maximized', Boolean(restoreBounds));
+}
+
+function trayMenu() {
+  const en = settings.english;
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: en ? 'Open' : 'Megnyitás', click: showMenu },
+    { label: hidden ? (en ? 'Show lyrics' : 'Felirat megjelenítése') : (en ? 'Hide lyrics' : 'Felirat elrejtése'), click: toggleHidden },
+    { label: en ? 'Big screen' : 'Nagy képernyő', type: 'checkbox', checked: settings.big, click: () => change({ big: !settings.big }) },
+    { label: en ? 'Next favorite' : 'Következő kedvenc', click: nextFavorite },
+    { label: en ? 'Messages' : 'Üzenetek', click: () => change({ style: 36 }) },
+    { type: 'separator' },
+    { label: en ? 'Quit' : 'Kilépés', click: () => app.quit() },
+  ]));
+}
+function nextFavorite() {
+  const ids = core.gallery(4, settings.favorites);
+  if (ids.length) change({ style: ids.find((i) => i > settings.style) ?? ids[0] });
+}
+function toggleHidden() {
+  hidden = !hidden;
+  placeOverlay();
+  trayMenu();
+  syncMeter();
+  broadcast();
+}
+
+/** Puts (or updates) the desktop shortcut so it carries the chosen icon. */
+function shortcut() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const target = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+  const icon = path.join(app.getPath('userData'), `icon-${settings.icon}.ico`);
+  try {
+    fs.copyFileSync(iconPath(), icon);
+    shell.writeShortcutLink(path.join(app.getPath('desktop'), 'Glowline.lnk'), 'create', { target, icon, iconIndex: 0 });
+  } catch (e) {
+    console.error('Shortcut failed:', e.message);
+  }
+}
+function applyIcon() {
+  const image = nativeImage.createFromPath(iconPath());
+  tray.setImage(image);
+  menu?.setIcon(image);
+}
+
+function change(patch) {
+  const oldIcon = settings.icon;
+  const clean = Object.fromEntries(Object.entries(patch || {})
+    .filter(([k, v]) => k in core.DEFAULTS && typeof v === typeof core.DEFAULTS[k]));
+  settings = core.parseSettings(core.serializeSettings({ ...settings, ...clean }));
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 300);
+  if (oldIcon !== settings.icon) { applyIcon(); shortcut(); }
+  trayMenu();
+  placeOverlay();
+  syncMeter();
+  broadcast();
+}
+function save() {
+  try {
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), core.serializeSettings(settings));
+  } catch (e) {
+    console.error('Saving settings failed:', e.message);
+  }
+}
+
+function mediaKey(code) {
+  if (![0xb0, 0xb1, 0xb3].includes(code)) return;
+  powershell('mediakey.ps1', { env: { ...process.env, GLOW_KEY: String(code) } }).on('error', () => {});
+}
+
+ipcMain.handle('state', () => snapshot());
+ipcMain.on('change', (_e, patch) => {
+  if (patch?.favorites !== undefined && typeof patch.favorites !== 'bigint') delete patch.favorites;
+  change(patch);
+});
+ipcMain.on('reset', () => change({ ...core.DEFAULTS, english: settings.english, favorites: settings.favorites }));
+ipcMain.on('toggle-hidden', toggleHidden);
+ipcMain.on('hide-menu', () => menu?.close());
+ipcMain.on('minimize', () => menu?.minimize());
+ipcMain.on('maximize', toggleMaximize);
+ipcMain.on('media', (_e, code) => mediaKey(code));
+ipcMain.on('profile', () => {
+  const id = player.song.portrait?.id;
+  if (id) shell.openExternal(`https://open.spotify.com/artist/${id}`);
+});
+ipcMain.handle('lrc', (_e, text) => typeof text === 'string' && text.length < 2_000_000 && player.loadLocal(text));
+
+/** Smoke test: reports what the settings window rendered and saves a screenshot of it. */
+async function inspectMenu() {
+  try {
+    const cards = await menu.webContents.executeJavaScript("document.querySelectorAll('.card').length");
+    trace(`menu cards ${cards}`);
+    if (process.env.GLOW_SHOT) fs.writeFileSync(process.env.GLOW_SHOT, (await menu.webContents.capturePage()).toPNG());
+  } catch (e) {
+    trace(`menu check failed: ${e.message}`);
+  }
+}
+
+// The smoke test in the build workflow needs to see where a start or quit gets stuck.
+const trace = (msg) => { if (process.argv.includes('--smoke-test')) console.log(msg); };
+if (process.argv.includes('--smoke-test')) {
+  process.on('uncaughtException', (e) => { console.log(e.stack); app.exit(1); });
+  process.on('unhandledRejection', (e) => { console.log(e?.stack || e); app.exit(1); });
+}
+app.on('will-quit', () => trace('will-quit'));
+app.on('quit', () => trace('quit'));
+app.on('second-instance', showMenu);
+app.on('window-all-closed', () => {});
+app.on('before-quit', () => {
+  quitting = true;
+  trace('before-quit');
+  clearTimeout(saveTimer);
+  save();
+  for (const script of [...helpers.keys()]) stopHelper(script);
+});
+
+app.whenReady().then(() => {
+  trace('ready');
+  try {
+    settings = core.parseSettings(fs.readFileSync(settingsFile(), 'utf8'));
+  } catch { /* first start */ }
+  tray = new Tray(nativeImage.createFromPath(iconPath()));
+  tray.setToolTip('Glowline');
+  tray.on('click', showMenu);
+  trayMenu();
+  createOverlay();
+  showMenu();
+  // Ctrl+Alt+Shift, so AltGr characters on a Hungarian keyboard stay usable.
+  globalShortcut.register('Control+Alt+Shift+H', toggleHidden);
+  globalShortcut.register('Control+Alt+Shift+F', () => change({ big: !settings.big }));
+  globalShortcut.register('Control+Alt+Shift+Q', () => app.quit());
+  for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, placeOverlay);
+  // Messages mode uses a different window shape once lyrics arrive.
+  setInterval(placeOverlay, 500);
+  if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
+  else player.update('none');
+  console.log(`Glowline ${app.getVersion()} started with ${DATA.STYLES.length} styles`);
+  if (process.argv.includes('--smoke-test')) setTimeout(async () => { await inspectMenu(); trace('quitting'); app.quit(); }, 6000);
+});
