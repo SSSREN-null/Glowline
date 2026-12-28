@@ -11,19 +11,15 @@ function decode(pixels: string | null) {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
   const image = ctx.createImageData(size, size);
-  let r = 0, g = 0, b = 0, weight = 0;
   for (let i = 0; i < raw.length; i += 4) {
     const red = raw.charCodeAt(i + 2), green = raw.charCodeAt(i + 1), blue = raw.charCodeAt(i);
     image.data[i] = red;
     image.data[i + 1] = green;
     image.data[i + 2] = blue;
     image.data[i + 3] = 255;
-    if (i % 16) continue;
-    const w = 1 + Math.max(red, green, blue) - Math.min(red, green, blue);
-    r += red * w; g += green * w; b += blue * w; weight += w;
   }
   ctx.putImageData(image, 0, 0);
-  return { url: canvas.toDataURL(), tint: 'rgb(' + [r,g,b].map(v => Math.round(v / weight)).join() + ')' };
+  return { url: canvas.toDataURL(), tint: 'rgb(' + CORE.albumPalette(image.data, size)[0].join() + ')' };
 }
 
 const clock = (ms: number) => {

@@ -103,34 +103,15 @@ function useArt(state: GlowState) {
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d')!;
     const image = ctx.createImageData(size, size);
-    const bins = new Map<number, number[]>(); // [r, g, b, count, score]
     for (let i = 0; i < size * size * 4; i += 4) {
       const r = bytes.charCodeAt(i + 2), g = bytes.charCodeAt(i + 1), b = bytes.charCodeAt(i);
       image.data[i] = r;
       image.data[i + 1] = g;
       image.data[i + 2] = b;
       image.data[i + 3] = 255;
-      // Sample one out of each 2x2 block only for the palette.
-      if (size === 256 && ((i / 4) % 2 || Math.floor(i / 1024) % 2)) continue;
-      const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
-      const bin = bins.get(key) ?? [0, 0, 0, 0, 0];
-      // Reduce the influence of the black mat and white lettering on
-      // session thumbnails. A monochrome cover still keeps its own tone.
-      const peak = Math.max(r, g, b);
-      const chroma = peak - Math.min(r, g, b);
-      bin[0] += r; bin[1] += g; bin[2] += b; bin[3]++;
-      bin[4] += (peak < 28 ? 1 : 7) + chroma * 1.65;
-      bins.set(key, bin);
     }
     ctx.putImageData(image, 0, 0);
-    const found: number[][] = [];
-    for (const [r, g, b, count] of [...bins.values()].sort((x, y) => y[4] - x[4])) {
-      const c = [r, g, b].map((v) => Math.round(v / count));
-      if (found.every((f) => f.reduce((sum, v, k) => sum + Math.abs(v - c[k]), 0) > 70)) found.push(c);
-      if (found.length === 3) break;
-    }
-    // A one-color cover gets lighter and darker shades of that color.
-    while (found.length < 3) found.push(found[0].map((v) => Math.round(found.length === 1 ? v * 0.55 : v + (255 - v) * 0.3)));
+    const found = CORE.albumPalette(image.data, size);
     return { url: canvas.toDataURL(), light: Math.max(...found.map(light)), colors: found.map(css) };
   }, [cover, cover ? null : portrait, state.settings.color, state.settings.custom]);
 }
@@ -229,7 +210,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{d < 0 ? previous : upcoming}</p>;
 
   return (
-    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--veil': .16 + .52 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--veil': .32 + .42 * art.light, fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
         {['var(--art)', 'var(--b)', 'var(--c)'].map((color, n) => (
           <div key={n} className="blob" style={{

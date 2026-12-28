@@ -202,3 +202,17 @@ test('high resolution menu art is separate from the overlay and expires with the
   assert.equal(player.song.cover, thumb);
   assert.equal(player.song.artKey, 0);
 });
+
+test('album tint follows the main sleeve region, skips dark framing and keeps neutrals', () => {
+  const primary = [143, 51, 30];
+  const pixels = new Uint8ClampedArray(100 * 100 * 4);
+  for (let i = 0; i < 10000; i++) {
+    const x = i % 100, y = Math.floor(i / 100);
+    const rgb = x < 20 || x >= 80 || y < 20 || y >= 80 ? [4,4,4]
+      : x < 25 ? [0,255,255] : primary;
+    pixels.set([...rgb, 255], i * 4);
+  }
+  assert.deepStrictEqual(core.albumPalette(pixels, 100)[0], primary);
+  pixels.fill(255);
+  assert.deepStrictEqual(core.albumPalette(pixels, 100)[0], [255,255,255]);
+});

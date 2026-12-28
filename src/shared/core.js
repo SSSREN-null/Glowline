@@ -157,6 +157,39 @@ function gallery(filter, favorites) {
 }
 
 // A 96px portrait has no base64 padding, a 256px BGRA cover has two '='.
+// The menu and the full-screen renderer sample the same session art.
+ // Rank by area first. Downweight dark framing and small white logos so
+ // a tiny saturated mark cannot recolor an otherwise uniform sleeve.
+function albumPalette(rgba, size) {
+  const bins = new Map();
+  const step = size >= 128 ? 2 : 1;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const i = (y * size + x) * 4;
+      const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
+      if (!rgba[i + 3]) continue;
+      const peak = Math.max(r, g, b), chroma = peak - Math.min(r, g, b);
+      const border = Math.min(x, y, size - x - 1, size - y - 1) < size * .14;
+      const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+      const bin = bins.get(key) || [0, 0, 0, 0, 0];
+      const neutral = peak < 26 || (peak > 232 && chroma < 18);
+      bin[0] += r; bin[1] += g; bin[2] += b; bin[3]++;
+      bin[4] += neutral ? (border ? .08 : .55) : 1 + chroma / 510;
+      bins.set(key, bin);
+    }
+  }
+  const colors = [];
+  for (const [r, g, b, count] of [...bins.values()].sort((a, b) => b[4] - a[4])) {
+    const color = [r, g, b].map(v => Math.round(v / count));
+    if (colors.every(c => c.reduce((sum, v, k) => sum + Math.abs(v - color[k]), 0) > 70)) colors.push(color);
+    if (colors.length === 3) break;
+  }
+  if (!colors.length) colors.push([24, 24, 32]);
+  while (colors.length < 3) colors.push(colors[0].map(v =>
+    Math.round(colors.length === 1 ? v * .55 : v + (255 - v) * .3)));
+  return colors;
+}
+
 function artSide(pixels) {
   if (typeof pixels !== 'string') return 0;
   if (pixels.length === 49152 && !/[^A-Za-z0-9+/]/.test(pixels)) return 96;
@@ -245,7 +278,7 @@ function screenCue(lines, now, end, chat, playing) {
   return { line, word, typing: dots <= now, delay: Math.max(1, wake - now) };
 }
 
-const api = { screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+const api = { albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

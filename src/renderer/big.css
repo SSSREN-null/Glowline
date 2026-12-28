@@ -310,17 +310,29 @@
   --art:var(--gl-primary); --b:var(--gl-secondary); --c:var(--gl-third);
   --ice:color-mix(in srgb,var(--art) 35%,white);
   --ink:color-mix(in srgb,var(--art) 21%,#060711);
-  background-color:var(--ink);
+  background-color:var(--art);
 }
-.album-light .big.show { background-color:color-mix(in srgb,var(--art) 14%,#070810) }
-.album-light .big.editorial,.album-light .k6 .stage {
+.album-light .big.show {
+  background-color:var(--art);
+  background-image:radial-gradient(ellipse at center,#070811bc 12%,#0708119c 60%,transparent 93%);
+}
+.show .topline,.show .bottomline { text-shadow:0 .06em .24em #000c }
+.show.editorial .topline,.show.editorial .bottomline { text-shadow:none }
+.album-light .big .blob { opacity:.58 }
+.album-light .big.eco .blob { opacity:.32 }
+.album-light .big.editorial {
+  background-color:var(--art);
+  background-image:radial-gradient(ellipse,#fff8edf2 24%,#fff8edca 68%,#fff8ed66);
+  --accent:color-mix(in srgb,var(--art) 36%,#2b1119);
+}
+.album-light .k6 .stage {
   background:color-mix(in srgb,var(--art) 14%,#fff8ed);
   --accent:color-mix(in srgb,var(--art) 36%,#2b1119);
 }
-.album-light .big.minimal { background:color-mix(in srgb,var(--art) 19%,#08090c); --accent:var(--ice) }
+.album-light .big.minimal { --accent:var(--ice) }
 .album-light .big.synth {
-  background-color:var(--ink);
-  background-image:linear-gradient(transparent,color-mix(in srgb,var(--art) 39%,#210c2e) 57%,transparent 70%);
+  background-color:var(--art);
+  background-image:linear-gradient(transparent,#210c2e99 57%,#080818aa 70%);
   --accent:color-mix(in srgb,var(--c) 31%,white)
 }
 .synth .sun { background:linear-gradient(var(--ice),var(--art) 53%,var(--b)) }

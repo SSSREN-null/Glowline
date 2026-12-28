@@ -27,6 +27,7 @@ declare const CORE: {
   cueEnd(lines: Line[], index: number, end: number): number;
   screenCue(lines: Line[], now: number, end: number, chat: boolean, playing: boolean):
     { line: number; word: number; typing: boolean; delay: number };
+  albumPalette(rgba: Uint8ClampedArray, size: number): number[][];
   artSide(pixels: string | null): number;
   lyricAt(lines: Line[], now: number): { line: number; word: number };
   wordProgress(text: string, start: number, next: number, now: number): number[];

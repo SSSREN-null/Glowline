@@ -332,8 +332,8 @@ async function inspectBigScreen() {
           const ctx = document.createElement('canvas').getContext('2d');
           ctx.fillStyle = getComputedStyle(root).backgroundColor;
           ctx.fillRect(0,0,1,1);
-          const [r, , b] = ctx.getImageData(0,0,1,1).data;
-          if (${red} ? r > b + 5 : b > r + 5) return resolve(true);
+          const [r, g, b] = ctx.getImageData(0,0,1,1).data;
+          if (g === 32 && (${red} ? r === 230 && b === 20 : b === 230 && r === 20)) return resolve(true);
         }
         if (performance.now() - start > 1000) return resolve(false);
         setTimeout(read, 20);
