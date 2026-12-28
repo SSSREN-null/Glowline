@@ -522,6 +522,44 @@ async function inspectBigScreen() {
     }
   }
   trace('enhanced timing and seeks verified 18');
+  // Hold a short synthetic conversation at known positions. Verify that
+  // the plate expands independently of the words, then hand off the dots.
+  const conversation = { ...sample, playing: true, updatedAt: Date.now() + 15000,
+    song: { ...sample.song, title: 'Conversation' },
+    lines: [{ ms: 0, text: 'one heart', onsets: [0, 900] }, { ms: 3000, text: 'Hello' }],
+    settings: { ...core.DEFAULTS, big: true, bigStyle: 10, motion: 2, eco: false, showNext: true } };
+  const chatCheck = (predicate, label) => Promise.all(views.map(view => expectView(view, predicate, label)));
+  const showChat = (position, playing = true) => {
+    for (const view of views) view.send('state', { ...conversation, position, playing });
+  };
+  showChat(0);
+  await chatCheck(`() => {
+    const row = document.querySelector('.chat [data-active=true]');
+    if (row?.querySelector('.newWord')?.textContent !== 'one' || !row.querySelector('.chat-skin')) return false;
+    window.initialPlateWidth = row.offsetWidth;
+    return row.offsetWidth > 0;
+  }`, 'first bubble');
+  showChat(2350);
+  await chatCheck(`() => {
+    const row = document.querySelector('.chat [data-active=true]');
+    return row?.offsetWidth > window.initialPlateWidth && row.querySelector('.newWord')?.textContent === 'heart' &&
+      row.querySelectorAll('.react span').length === 1 && row.textContent.split('❤').length === 2 &&
+      document.querySelectorAll('.chat .dots i').length === 3 &&
+      getComputedStyle(row.querySelector('.chat-skin')).position === 'absolute';
+  }`, 'one heart and three dots');
+  showChat(3000);
+  await chatCheck(`() => {
+    const row = document.querySelector('.chat [data-active=true]');
+    return row?.dataset.line === '1' && row.querySelector('.newWord')?.textContent === 'Hello' &&
+      !document.querySelector('.chat .dots') && document.querySelectorAll('.chat .chat-skin').length === 2;
+  }`, 'typing handoff');
+  showChat(0, false);
+  await chatCheck(`() => {
+    const room = document.querySelector('.chat[data-still=true]');
+    return room?.querySelector('.newWord')?.textContent === 'one' && !room.querySelector('.react,.dots') &&
+      room.getAnimations({subtree:true}).length === 0;
+  }`, 'paused rewind');
+  trace('smooth bubbles verified in both views: growth, single reaction, typing handoff and paused rewind');
   const typewriter = { ...sample, playing: true, position: 0, updatedAt: Date.now(),
     settings: { ...core.DEFAULTS, big: true, bigStyle: 6 },
     lines: [{ ms: 0, text: 'a\u0301👩‍💻 következő' }, { ms: 9000, text: 'Vége' }] };

@@ -197,7 +197,7 @@
 .big.k10 .bubble span { min-width:0; white-space:normal }
 .big.k10 .continued { opacity:.64 }
 .big.k10 .newWord { animation:word-in var(--word-time) ease-out both }
-@keyframes word-in { from { opacity:.64; translate:0 .14em } to { opacity:1; translate:0 0 } }
+@keyframes word-in { from { opacity:.57; translate:0 .17em } to { opacity:1; translate:0 0 } }
 .big.k10 .react {
   top:-3.2cqh; right:-1.7cqh; padding:.45cqh 1.15cqh; font-size:min(2.65cqh,4cqw);
   line-height:1.22; border:1px solid #ffffff36; background:#1b1b2f; white-space:nowrap;
@@ -374,7 +374,7 @@
 .big:is(.minimal,.editorial) .cue-flare { height:.36cqh; top:79%; background:var(--accent); animation-duration:.64s }
 .big.k4 .ribbon { height:64cqh; background:repeating-linear-gradient(102deg,transparent, color-mix(in srgb,var(--ice) 18%,transparent) 2%,transparent 7%); mask-image:linear-gradient(transparent,#000,transparent) }
 .big.k9 .cue-flare { animation-timing-function:steps(12); animation-duration:.42s }
-.big.k10 .msg[data-active=true] .bubble { box-shadow:inset 0 0 0 .11cqh #ffffff45,0 .7cqh 3cqh #0004,0 0 3cqh color-mix(in srgb,var(--art) 42%,transparent) }
+
 .big.k6 [data-singing=true]::after {
   content:""; position:absolute; width:.075em; height:1em; right:-.12em; bottom:.1em;
   background:var(--accent); animation:gl-cursor .88s steps(2) infinite;
@@ -414,7 +414,7 @@
 .big:is(.k9,.stack,.k1) .word-echo i { border-radius:0; inset:28% 22%; border-inline:none; rotate:-6deg }
 .big.synth .word-echo i { inset:48% 28% 30%; border-radius:50%; rotate:0deg }
 .big .phrase .lit,.big.k10 .newWord { position:relative }
-.big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true],.newWord)::before {
+.big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true])::before {
   content:""; position:absolute; pointer-events:none; left:0; right:0; bottom:.02em; height:.055em;
   border-radius:1em; background:currentColor; box-shadow:0 0 .28em var(--art);
   transform-origin:left; animation:gl-sweep var(--word-beat) linear both;
@@ -428,5 +428,44 @@
 .big .phrase .lit { transition:color min(65ms,calc(var(--word-beat) * .2)),opacity 35ms,translate min(150ms,calc(var(--word-beat) * .4)) }
 .big.paused .tide svg { animation-play-state:paused }
 @media (prefers-reduced-motion:reduce) {
-  .big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true],.newWord)::before { display:none }
+  .big:not(.eco,.paused) :is(.phrase .lit,.line [data-singing=true])::before { display:none }
+}
+
+/* Conversation: soft light behind the active message, no passing flashes. */
+.k10 .chat-light { position:absolute; inset:0; pointer-events:none; background:linear-gradient(145deg,#06071812,#06071b69) }
+.k10 .chat-light i { position:absolute; left:-12%; top:1%; width:72%; height:84%; border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--ice) 22%,transparent),transparent);
+  animation:chat-cloud 17s ease-in-out infinite alternate }
+.k10 .chat-light i + i { left:40%; top:22%; animation-delay:-9s; animation-direction:alternate-reverse;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--b) 55%,transparent),transparent) }
+@keyframes chat-cloud { to { transform:translate(24%,9%) scale(1.13) } }
+.big.k10 .chat { mask-image:linear-gradient(transparent,#000 14%); gap:3.85cqh }
+.big.k10 .msg[data-active] { transition:opacity .32s ease; opacity:.62 }
+.big.k10 .msg[data-active=true] { opacity:1 }
+.big.k10 .msg[data-active] .bubble { position:relative; isolation:isolate; background:none; box-shadow:none; border:none;
+  padding:1.55cqh min(2.65cqh,3cqw); letter-spacing:-.012em }
+.big.k10 .chat-skin {
+  position:absolute; inset:0; border-radius:inherit; z-index:-1; transform-origin:left bottom;
+  background:linear-gradient(155deg,#fff,#f0eff7 80%); box-shadow:inset 0 1px 0 #fff,0 .5cqh 1.8cqh #09091c26;
+}
+.big.k10 .mine .chat-skin {
+  transform-origin:right bottom;
+  background:linear-gradient(155deg,color-mix(in srgb,var(--chat-accent) 46%,#171c37),color-mix(in srgb,var(--chat-accent) 30%,#060921));
+  box-shadow:inset 0 0 0 max(1px,.1cqh) #ffffff38,0 .7cqh 2.2cqh #09091c40;
+}
+.big.k10 .msg[data-active=true] .chat-skin { box-shadow:inset 0 0 0 max(1px,.11cqh) #ffffff50,0 .7cqh 2.5cqh #07082238,0 0 4cqh color-mix(in srgb,var(--art) 28%,transparent) }
+.big.k10 .react { display:flex; gap:.3em; align-items:center; background:#141426f2;
+  padding:.48cqh 1.03cqh; border:1px solid #ffffff36; box-shadow:0 .35cqh 1.1cqh #0003; top:-2.95cqh }
+.big.k10 .react span { display:block; animation:chat-heart var(--word-time) cubic-bezier(.17,.8,.29,1) both }
+@keyframes chat-heart { 0% { opacity:.2; transform:translateY(.3em) scale(.6) rotate(-8deg) } 72% { transform:scale(1.08) } 100% { opacity:1; transform:none } }
+.big.k10 .dots { display:flex; align-items:center; flex-wrap:nowrap; transform-origin:bottom left;
+  animation:chat-arrive .2s cubic-bezier(.18,.75,.22,1) both }
+.big.k10 .mine .dots { transform-origin:bottom right }
+@keyframes chat-arrive { from { opacity:0; transform:translateY(.23em) scale(.86) } to { opacity:1; transform:none } }
+.big.k10 .dots i { animation-duration:1.08s; animation-timing-function:cubic-bezier(.4,0,.2,1) }
+.big.k10.paused .chat-light i { animation-play-state:paused }
+.big.k10.eco .chat-light i,.big.k10 .chat[data-still=true] :is(.react span,.dots,.dots i,.newWord) { animation:none }
+.big.k10 .chat[data-still=true] .msg { transition:none }
+@media (prefers-reduced-motion:reduce) {
+  .big.k10 .chat-light i,.big.k10 .chat * { animation:none!important; transition:none!important }
 }

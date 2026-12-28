@@ -198,7 +198,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
 
   const shimmer = useTransform(beat, v => .36 + Math.min(1, Math.max(0, v)) * .42);
   const swell = useTransform(beat, v => 1 + .48 * Math.max(0, Math.min(1, v)));
-  const scene = !s.eco && !reduced && (
+  const scene = kind === 10 ? <motion.div className="chat-light" aria-hidden="true" style={{ scale: glowScale }}><i /><i /></motion.div> : !s.eco && !reduced && (
     <motion.div className="album-fx" aria-hidden="true" style={{ opacity: shimmer }}>
       <motion.div className="tide" style={{ scaleY: swell }}>
         <svg viewBox="0 0 1200 160" preserveAspectRatio="none">
@@ -247,7 +247,7 @@ function Screen({ state, demo, art }: { art: ReturnType<typeof useArt>; state: G
         </i>
       ))}
 
-      {kind === 10 && <Chat pulseMs={pulseMs} end={end} lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
+      {kind === 10 && <Chat reduced={reduced} pulseMs={pulseMs} end={end} lines={state.lines} line={line} word={word} settings={s} typing={typing} playing={state.playing} />}
 
       {kind !== 6 && kind !== 9 && kind !== 10 && (
         <div className="cover">
