@@ -12,10 +12,10 @@ function App() {
   }, []);
   const on = state && !state.hidden && state.settings.big && state.lines.length > 0;
   return (
-    <MotionConfig>
+    <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {on && (
-          <motion.div key="big" style={{ position: 'fixed', inset: 0 }} initial={{ opacity: 0 }} animate={{ opacity: state.playing ? 1 : 0.45 }} exit={{ opacity: 0 }}>
+          <motion.div key="big" style={{ position: 'fixed', inset: 0 }} initial={{ opacity: 0 }} animate={{ opacity: state.playing ? 1 : 0.82 }} exit={{ opacity: 0 }}>
             <BigView state={state} />
           </motion.div>
         )}

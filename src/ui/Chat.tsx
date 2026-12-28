@@ -35,14 +35,14 @@ export function Chat({ lines, line, word }: { lines: Line[]; line: number; word:
             </motion.div>
           );
         })}
-        <motion.div key={`typing-${line}`} layout className={(line + 1) % 2 === 0 ? 'msg mine' : 'msg'}
+        {line + 1 < lines.length && <motion.div key={`typing-${line}`} layout className={(line + 1) % 2 === 0 ? 'msg mine' : 'msg'}
           initial={{ opacity: 0, scale: 0.5 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
           <div className="bubble dots">
             {[0, 1, 2].map((i) => (
               <motion.i key={i} animate={{ y: [0, -8, 0], opacity: [0.4, 1, 0.4] }} transition={{ duration: 0.8, repeat: Infinity, delay: i * 0.15 }} />
             ))}
           </div>
-        </motion.div>
+        </motion.div>}
       </AnimatePresence>
     </div>
   );

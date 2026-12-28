@@ -1,6 +1,7 @@
 // The big screen lyrics: React draws the words, Framer Motion moves them.
 import { AnimatePresence, motion, motionValue, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef, useLayoutEffect } from 'react';
+import { Stage } from './Stage';
 import { Chat } from './Chat';
 
 interface Look { from: TargetAndTransition; to: (sung: boolean, on: boolean, k: number) => TargetAndTransition }
@@ -29,26 +30,25 @@ const level = motionValue(0);
 glow.onLevel((value) => level.set(value));
 
 /** Re-renders only when the line or the sung word changes. */
-function useWord(state: GlowState) {
-  const [at, setAt] = useState({ line: -1, word: 0 });
-  useEffect(() => {
-    let frame = 0;
+function useWord(state: GlowState, demo: boolean) {
+  const meter = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(() => CORE.lyricAt(state.lines, state.position - state.settings.shift));
+  useLayoutEffect(() => {
+    let timer = 0;
     const tick = () => {
-      frame = requestAnimationFrame(tick);
-      const since = state.playing ? Date.now() - state.updatedAt : 0;
-      const now = state.position + since + (state.correction * Math.min(since, 1000)) / 1000 - state.settings.shift;
-      let line = state.lines.length - 1;
-      while (line >= 0 && state.lines[line].ms > now) line--;
-      const start = line < 0 ? 0 : state.lines[line].ms;
-      const text = state.lines[line]?.text || '♪';
-      const done = CORE.wordProgress(text, start, state.lines[line + 1]?.ms ?? start + 5000, now).filter((p) => p >= 1).length;
-      const word = Math.min(done, text.split(/\s+/).filter(Boolean).length - 1);
-      setAt((old) => (old.line === line && old.word === word ? old : { line, word }));
+      const since = state.playing ? Math.max(0, Date.now() - state.updatedAt) : 0;
+      const duration = demo ? state.lines.length * 2200 : state.duration;
+      const position = demo ? since % Math.max(1, duration)
+        : Math.max(0, state.position + since + state.correction * Math.min(since, 1000) / 1000);
+      if (meter.current) meter.current.style.transform = 'scaleX(' + (duration ? Math.min(1, position / duration) : 0) + ')';
+      const next = CORE.lyricAt(state.lines, position - (demo ? 0 : state.settings.shift));
+      setAt(old => old.line === next.line && old.word === next.word ? old : next);
+      if (state.playing) timer = window.setTimeout(tick, state.settings.eco ? 55 : 24);
     };
     tick();
-    return () => cancelAnimationFrame(frame);
-  }, [state]);
-  return at;
+    return () => clearTimeout(timer);
+  }, [state, demo]);
+  return { ...at, meter };
 }
 
 /** Cover pixels (base64 BGRA) as a picture and its three main colors. */
@@ -58,7 +58,7 @@ function useArt(state: GlowState) {
     const n = CORE.accent(state.settings) || 0xa855f7;
     const own = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     const css = (c: number[]) => `rgb(${c.join()})`;
-    if (!pixels) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
+    if (!pixels || !/^[a-zA-Z0-9+/]{49152}$/.test(pixels)) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
     const bytes = atob(pixels);
     const side = Math.round(Math.sqrt(bytes.length / 4));
     const canvas = document.createElement('canvas');
@@ -86,7 +86,11 @@ function useArt(state: GlowState) {
   }, [pixels, state.settings.color, state.settings.custom]);
 }
 
-export function BigView({ state }: { state: GlowState }) {
+export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
+  return <Screen key={JSON.stringify([state.song?.title, state.song?.artist, state.settings.bigStyle, demo])} state={state} demo={demo} />;
+}
+
+function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const s = state.settings;
   const beat = useSpring(level, { stiffness: 500, damping: 30 });
   const by = (max: number) => (x: number) => 1 + (s.beat && state.playing ? x * max : 0);
@@ -94,20 +98,21 @@ export function BigView({ state }: { state: GlowState }) {
   const coverScale = useTransform(beat, by(0.18));
   const textScale = useTransform(beat, by(0.06));
   const kind = s.bigStyle;
-  const { line, word } = useWord(state);
+  const { line, word, meter } = useWord(state, demo);
   const art = useArt(state);
-  const text = state.lines[line]?.text || '♪';
+  const text = state.lines[line]?.text?.trim() || '♪';
   const words = text.split(/\s+/).filter(Boolean);
   const look = LOOKS[kind] ?? LOOKS[0];
-  const shown = ONE_WORD.includes(kind) ? [words[word]] : words;
+  const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : words;
   const icons = words.map(BIG.emojiFor);
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
 
+  if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
   const side = (d: number) => <p className="side">{state.lines[line + d]?.text}</p>;
 
   return (
-    <div className={`big k${kind}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
+    <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
       <motion.div className="pulse over" style={{ scale: glowScale }}>
         {art.colors.map((color, n) => (
           <motion.div key={n} className="blob" style={{ left: ['-30cqw', '40cqw', '5cqw'][n], top: ['-30cqw', '-20cqw', '10cqh'][n] }}
@@ -115,14 +120,14 @@ export function BigView({ state }: { state: GlowState }) {
             transition={{ default: { duration: 13 + n * 4, repeat: Infinity, ease: 'easeInOut' }, backgroundColor: { duration: 1.5 } }} />
         ))}
       </motion.div>
-      {(kind === 8 || kind === 4) && Array.from({ length: 40 }, (_, n) => {
+      {(kind === 8 || kind === 4) && Array.from({ length: s.eco ? 10 : 40 }, (_, n) => {
         const a = n * 2.39996;
         return (
           <motion.i key={n} className="star" animate={{ x: [0, `${Math.cos(a) * 70}cqw`], y: [0, `${Math.sin(a) * 70}cqh`], opacity: [0, 1] }}
             transition={{ duration: kind === 8 ? 2 : 9, delay: (n * 0.755) % 2, repeat: Infinity, ease: 'easeIn' }} />
         );
       })}
-      {kind === 5 && Array.from({ length: 16 }, (_, n) => (
+      {kind === 5 && Array.from({ length: s.eco ? 5 : 16 }, (_, n) => (
         <motion.i key={n} className="float" style={{ left: `${(n * 61.8) % 100}%` }} animate={{ y: ['110cqh', '-20cqh'], rotate: [-20, 20] }}
           transition={{ duration: 9 + (n % 5), delay: -n * 1.3, repeat: Infinity, ease: 'linear' }}>
           {mood[n % mood.length] ?? '🎵'}
@@ -138,22 +143,22 @@ export function BigView({ state }: { state: GlowState }) {
         </motion.div>
       )}
 
-      {[0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
+      {!s.eco && state.playing && [0, 1, 3, 4, 5, 7].includes(kind) && Array.from({ length: 14 }, (_, n) => (
         <motion.i key={`${line}-${word}-${n}`} className="spark" initial={{ x: 0, y: 0, opacity: 0.9, scale: 1 }}
           animate={{ x: `${Math.cos(n * 0.449) * (18 + (n % 4) * 7)}cqh`, y: `${Math.sin(n * 0.449) * (14 + (n % 3) * 6)}cqh`, opacity: 0, scale: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }} />
       ))}
       {kind !== 10 && <motion.div className="stage" style={{ scale: textScale, perspective: 900 }}>
-        {(kind === 2 || kind === 3 || kind === 6) && side(-1)}
+        {s.showNext && (kind === 2 || kind === 3 || kind === 6) && side(-1)}
         <AnimatePresence mode="popLayout">
-          <motion.p key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="line"
+          <motion.p key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="line" style={{ maxWidth: "100%", fontSize: ONE_WORD.includes(kind) ? `min(22cqh, ${132 / Math.max(1, [...shown[0]].length)}cqw)` : text.length > 58 ? "4.6cqh" : undefined }}
             initial={{ y: kind === 3 ? 90 : 30 }} animate={{ y: 0 }} exit={{ opacity: 0, y: -70, filter: 'blur(16px)', scale: kind === 8 ? 4 : 0.9, transition: { duration: 0.35 } }}>
             {shown.map((w, k) => {
               const at = ONE_WORD.includes(kind) ? word : k;
               const sung = at <= word;
               const on = at === word;
               return (
-                <motion.span key={k} initial={look.from} animate={look.to(sung, on, k)} transition={pop}>
+                <motion.span key={k} initial={look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
                   {kind === 6
                     ? [...w].map((ch, i) => (
                       <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: sung ? i * 0.05 : 0, duration: 0 }}>{ch}</motion.b>
@@ -167,9 +172,10 @@ export function BigView({ state }: { state: GlowState }) {
             })}
           </motion.p>
         </AnimatePresence>
-        {(kind === 2 || kind === 3) && side(1)}
+        {s.showNext && (kind === 2 || kind === 3) && side(1)}
       </motion.div>}
 
+      {line < 0 && <div className="intro">{state.lines[0]?.text}</div>}
       {state.song?.title && (
         <motion.div className="badge" initial={{ y: -60, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
           {cover}<div><b>{state.song.title}</b><small>{state.song.artist}</small></div>

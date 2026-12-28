@@ -9,6 +9,16 @@ let drawn = 0;
 function frame(at) {
   requestAnimationFrame(frame);
   if (!state || state.hidden) return;
+  // React owns the complete surface in big mode. Never resize or erase a second
+  // full-display canvas on each animation frame.
+  const big = state.settings.big && state.lines.length > 0;
+  if (canvas.hidden !== big) {
+    canvas.hidden = big;
+    canvas.style.display = big ? 'none' : 'block';
+    if (big) canvas.width = canvas.height = 1;
+    drawn = 0;
+  }
+  if (big) return;
   const wait = !state.playing || !state.lines.length ? 80 : state.settings.eco ? 32 : 0;
   if (at - drawn < wait) return;
   drawn = at;

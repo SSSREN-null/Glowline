@@ -52,3 +52,22 @@ test('emoji follows the words of the lyrics', () => {
   const { emojiFor } = globalThis.BIG;
   assert.deepStrictEqual(['Night,', 'loved', 'szívem', 'éjszaka', 'the', 'égig'].map(emojiFor), ['🌙', '❤️', '❤️', '🌙', null, null]);
 });
+
+test('big screen follows seeks, repeated timestamps and the last word', () => {
+  const lines = [{ ms: 500, text: 'a b' }, { ms: 2500, text: 'old' }, { ms: 2500, text: 'new line' }];
+  assert.deepStrictEqual(core.lyricAt([], 0), { line: -1, word: 0 });
+  assert.deepStrictEqual(core.lyricAt(lines, 499), { line: -1, word: 0 });
+  assert.deepStrictEqual(core.lyricAt(lines, 2500), { line: 2, word: 0 });
+  assert.deepStrictEqual(core.lyricAt(lines, 99999), { line: 2, word: 1 });
+  assert.deepStrictEqual(core.lyricAt(lines, 1300), { line: 0, word: 1 });
+  assert.deepStrictEqual(core.lyricAt(lines, 500), { line: 0, word: 0 });
+});
+test('All big styles persist and older style indices stay intact', () => {
+  globalThis.CORE = core;
+  require('../src/shared/emoji.js');
+  assert.equal(globalThis.BIG.NAMES.length, 21);
+  for (let bigStyle = 0; bigStyle < 21; bigStyle++) {
+    const serialized = core.serializeSettings({ ...core.DEFAULTS, big: true, bigStyle });
+    assert.equal(core.parseSettings(serialized).bigStyle, bigStyle);
+  }
+});

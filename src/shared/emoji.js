@@ -48,6 +48,15 @@ function readCover(pixels) {
 }
 
 const NAMES = [['Spotlight', 'Reflektor'], ['Poster', 'Plakát'], ['Vinyl', 'Bakelit'], ['Stream', 'Folyam'], ['Aurora', 'Sarki fény'],
-  ['Emoji', 'Emojis'], ['Typewriter', 'Írógép'], ['Cascade', 'Zuhatag'], ['Warp', 'Űrutazás'], ['Glitch', 'Glitch'], ['Bubbles', 'Buborékok']];
+  ['Emoji', 'Emojis'], ['Typewriter', 'Írógép'], ['Cascade', 'Zuhatag'], ['Warp', 'Űrutazás'], ['Glitch', 'Glitch'], ['Bubbles', 'Buborékok'], ["Cinema","Mozi"],
+  ["Eclipse","Napfogyatkozás"],
+  ["Synthwave","Szintihullám"],
+  ["Editorial","Magazin"],
+  ["Duet","Duett"],
+  ["Prism","Prizma"],
+  ["Polaroid","Fotókártya"],
+  ["Kinetic stack","Szólépcső"],
+  ["Spectrum","Spektrum"],
+  ["Minimal","Minimalista"]];
 g.BIG = { emojiFor, NAMES };
 })(globalThis);

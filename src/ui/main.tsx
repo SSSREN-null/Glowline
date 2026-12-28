@@ -22,7 +22,8 @@ function App({ initial }: { initial: GlowState }) {
   const s = state.settings;
   const t = (en: string, hu: string) => tr(s.english, en, hu);
   // Without a song the big screen preview shows sample lines.
-  const sample = useMemo(() => ({ ...state, lines: demo(s.english), position: 0, correction: 0, updatedAt: Date.now(), playing: true }), [state]);
+  const sampleStart = useMemo(() => Date.now(), [s.big, s.bigStyle, s.english, !!state.lines.length]);
+  const sample = { ...state, lines: demo(s.english), position: 0, correction: 0, updatedAt: sampleStart, playing: true };
   const ids = CORE.gallery(filter, s.favorites);
 
   const set = useCallback((patch: Partial<Settings>) => {
@@ -91,7 +92,7 @@ function App({ initial }: { initial: GlowState }) {
         <motion.section id="left" layoutScroll>
           <div id="hero">
             <canvas ref={preview} id="preview" />
-            {s.big && <BigView state={state.lines.length ? state : sample} />}
+            {s.big && <BigView state={state.lines.length ? state : sample} demo={!state.lines.length} />}
             <button className="step" id="prev" aria-label="Previous" onClick={() => step(-1)}>‹</button>
             <button className="step" id="next" aria-label="Next" onClick={() => step(1)}>›</button>
             <AnimatePresence mode="wait">

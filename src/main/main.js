@@ -122,12 +122,12 @@ function broadcast() {
 function placeOverlay() {
   if (!overlay) return;
   const display = screen.getPrimaryDisplay();
-  const area = display.workArea;
+  const big = settings.big && player.lines.length > 0;
+  const area = big ? display.bounds : display.workArea;
   const k = display.scaleFactor;
   const chat = settings.style === 36 && player.lines.length > 0;
   let { x, width } = area;
   let height;
-  const big = settings.big && player.lines.length > 0;
   if (big) height = area.height;
   else if (chat) {
     width = Math.min(area.width, Math.round(core.clamp(settings.size * 17, 460, 1320) / k));

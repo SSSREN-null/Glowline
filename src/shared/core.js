@@ -35,7 +35,7 @@ function parseSettings(text) {
   s.icon = clamp(s.icon, 0, 5);
   s.motion = clamp(s.motion, 0, 2);
   s.align = clamp(s.align, 0, 2);
-  s.bigStyle = clamp(s.bigStyle, 0, 10);
+  s.bigStyle = clamp(s.bigStyle, 0, 20);
   return s;
 }
 const serializeSettings = (s) =>
@@ -81,7 +81,22 @@ function bestMatch(results, seconds) {
   return hit ? hit.syncedLyrics : null;
 }
 
-/** Spreads the line's time over its words by length. */
+// Find the last timestamp at or before playback, including after a seek.
+function lyricAt(lines, now) {
+  let lo = 0, hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lines[mid].ms <= now) lo = mid + 1;
+    else hi = mid;
+  }
+  const line = lo - 1;
+  if (line < 0) return { line, word: 0 };
+  const { text, ms } = lines[line];
+  const progress = wordProgress(text, ms, lines[lo]?.ms ?? ms + 5000, now);
+  const word = progress.findIndex(p => p < 1);
+  return { line, word: word < 0 ? Math.max(0, progress.length - 1) : word };
+}
+
 function wordProgress(text, start, next, now) {
   const weights = text.split(/\s+/).filter(Boolean).map((w) => [...w].length + 2);
   const total = weights.reduce((a, b) => a + b, 0);
@@ -119,6 +134,6 @@ function gallery(filter, favorites) {
 }
 
 const api = { COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
-  wordProgress, syncClock, displacement, gallery };
+  wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

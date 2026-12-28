@@ -7,7 +7,7 @@ Built with Electron, React, TypeScript and Framer Motion.
 ## Features
 
 - **Windowed mode:** click-through lyrics on your desktop with 37 styles.
-- **Big screen mode:** 11 full screen animated styles (Spotlight, Poster, Vinyl, Stream, Aurora, Emoji, Typewriter, Cascade, Warp, Glitch, Bubbles).
+- **Big screen mode:** 21 full screen animated styles (Spotlight, Poster, Vinyl, Stream, Aurora, Emoji, Typewriter, Cascade, Warp, Glitch, Bubbles, Cinema, Eclipse, Synthwave, Editorial, Duet, Prism, Polaroid, Kinetic stack, Spectrum, Minimal).
 - Background colors blended from the album cover, and a beat reaction.
 - Emojis picked from the words of the lyrics (Emoji and Bubbles styles).
 - Local timed `.lrc` files: drop one onto the settings window.
@@ -41,7 +41,8 @@ Checks: `npm test` and `npm run typecheck`.
 
 1. Start Glowline, then play a song in Spotify or Apple Music.
 2. Pick **Windowed** or **Big screen** in the settings window.
-3. Closing the window keeps Glowline running next to the clock.
+3. Choose **Cinema** for a cover, track progress and lyrics together. The previous and next lines follow the lyrics visibility setting. Press `Ctrl+Alt+Shift+F` to leave full screen.
+4. Closing the window keeps Glowline running next to the clock.
 
 | Shortcut | Action |
 | --- | --- |
