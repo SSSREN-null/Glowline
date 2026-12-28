@@ -182,3 +182,23 @@ test('screen clock wakes for typing, words, duplicate timestamps and demo wrap',
   assert.equal(at(6399).delay, 1);
   assert.equal(at(0).line, -1);
 });
+
+test('high resolution menu art is separate from the overlay and expires with the track', () => {
+  const player = new Player({ onChange() {}, getShift: () => 0, fetcher: async () => [] });
+  const tag = title => Buffer.from(title).toString('base64') + '|QQ==|Qg==|spotify';
+  const thumb = Buffer.alloc(256 * 256 * 4, 80).toString('base64');
+  const png = 'iVBORw0KGgoAAAANSUhEUg==';
+  player.update('ok|1|0|9000|' + tag('First'));
+  player.update('art|' + tag('First') + '|' + thumb + '|' + png);
+  assert.equal(player.song.cover, thumb);
+  assert.equal(player.song.artKey, 1);
+  assert.equal(player.menuArt, 'data:image/png;base64,' + png);
+  assert.ok(!JSON.stringify(player.song).includes(png));
+  player.update('ok|1|0|9000|' + tag('Second'));
+  player.update('art|' + tag('First') + '|' + thumb + '|' + png);
+  assert.equal(player.menuArt, null);
+  assert.equal(player.song.cover, null);
+  player.update('art|' + tag('Second') + '|' + thumb);
+  assert.equal(player.song.cover, thumb);
+  assert.equal(player.song.artKey, 0);
+});

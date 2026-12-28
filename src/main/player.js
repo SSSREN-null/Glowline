@@ -21,6 +21,7 @@ async function fetchLyrics(title, artist, durationMs, get = fetch) {
 class Player {
   constructor({ onChange, getShift, fetcher = fetchLyrics, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     Object.assign(this, { onChange, getShift, fetcher, sleep });
+    this.artSerial = 0;
     this.recent = [];
     this.missing = 0;
     this.generation = 0;
@@ -28,6 +29,7 @@ class Player {
   }
 
   clear(status) {
+    this.menuArt = null;
     this.song = { title: '', artist: '', album: '', apple: false, cover: null, portrait: null };
     this.track = '';
     this.lines = [];
@@ -83,6 +85,7 @@ class Player {
     const track = artist ? `${title} - ${artist}` : title;
     const shift = this.getShift();
     const [position, correction] = syncClock(this.now(), reported, playing && this.playing && !changed);
+    if (changed) this.menuArt = null;
     if (changed) this.song = { title, artist, album, apple, cover: null, portrait: null };
     Object.assign(this, { captionOnly: false, position, correction, playing, duration, updatedAt: Date.now(), shift });
     if (title && changed) this.start(title, artist, track, duration);
@@ -109,9 +112,13 @@ class Player {
   art(f) {
     const [title, artist, album] = [b64(f[0]), b64(f[1]), b64(f[2])];
     const s = this.song;
-    if (f.length !== 5 || f[4].length !== 349528 || s.title !== title || s.artist !== artist || s.album !== album
+    if ((f.length !== 5 && f.length !== 6) || f[4].length !== 349528 || s.title !== title || s.artist !== artist || s.album !== album
       || s.apple !== (f[3] === 'apple')) return;
     s.cover = f[4];
+    const png = f[5];
+    this.menuArt = png && png.length <= 1600000 && png.startsWith('iVBORw0KGgo') &&
+      !/[^A-Za-z0-9+/=]/.test(png) ? 'data:image/png;base64,' + png : null;
+    s.artKey = this.menuArt ? ++this.artSerial : 0;
     this.onChange();
   }
 

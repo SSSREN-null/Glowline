@@ -91,7 +91,7 @@ function lookupPortrait() {
     child.on('error', () => { portraitFor = ''; });
     child.on('close', () => {
       const [id, pixels] = out.trim().split('|');
-      const portrait = /^[A-Za-z0-9]{22}$/.test(id) && pixels?.length === 49152 ? { id, pixels } : null;
+      const portrait = /^[A-Za-z0-9]{22}$/.test(id) && core.artSide(pixels) === 256 ? { id, pixels } : null;
       portraits.set(key, { portrait, until: Date.now() + (portrait ? 3600000 : 180000) });
       if (portraits.size > 32) portraits.delete(portraits.keys().next().value);
       portraitFor = '';
@@ -285,6 +285,8 @@ function mediaKey(code) {
 }
 
 ipcMain.handle('state', () => snapshot());
+ipcMain.handle('menu-art', (event, key) =>
+  event.sender === menu?.webContents && key === player.song.artKey ? player.menuArt : null);
 ipcMain.on('change', (_e, patch) => {
   if (patch?.favorites !== undefined && typeof patch.favorites !== 'bigint') delete patch.favorites;
   change(patch);
@@ -441,6 +443,39 @@ async function inspectBigScreen() {
       features: [{ name: 'prefers-reduced-motion', value }]
     })));
   await emulateMotion('no-preference');
+  // Deliver an actual 512px PNG through the same on-demand menu IPC as
+  // Windows artwork. The smoke process has no active media session.
+  const artKey = 501;
+  const png = nativeImage.createFromBitmap(Buffer.alloc(512 * 512 * 4, 255),
+    { width: 512, height: 512 }).toPNG().toString('base64');
+  const card = { ...sample, playing: true, updatedAt: Date.now(),
+    song: { ...sample.song, artKey }, settings: { ...core.DEFAULTS, big: false, english: false, eco: false } };
+  try {
+    player.song.artKey = artKey;
+    player.menuArt = 'data:image/png;base64,' + png;
+    preview.send('state', card);
+    await expectView(preview, `() => {
+      const img = document.querySelector('#player #cover');
+      const disc = document.querySelector('#player .vinyl');
+      return img?.naturalWidth === 512 && img.naturalHeight === 512 &&
+        disc && getComputedStyle(disc).animationName === 'player-spin' &&
+        getComputedStyle(disc).animationPlayState === 'running' &&
+        document.querySelector('#keys button:nth-child(2)')?.getAttribute('aria-label') === 'Szünet';
+    }`, 'menu full resolution');
+    preview.send('state', { ...card, playing: false, settings: { ...card.settings, english: true },
+      song: { ...card.song, title: 'Next', artKey: 0 } });
+    await expectView(preview, `() => {
+      const images = document.querySelectorAll('#player #cover');
+      return images.length === 1 && images[0].naturalWidth === 256 &&
+        getComputedStyle(document.querySelector('#player .vinyl')).animationPlayState === 'paused' &&
+        document.querySelector('#keys button:nth-child(2)')?.getAttribute('aria-label') === 'Play' &&
+        document.querySelector('#player #title')?.textContent === 'Next';
+    }`, 'menu artwork fallback and pause');
+    trace('menu artwork verified 512px, fallback 256px, spin, pause and bilingual controls');
+  } finally {
+    delete player.song.artKey;
+    player.menuArt = null;
+  }
   // A 400ms final line with a positive user shift used to end on word one.
   // Check both renderers, including a rewind and an album change with the
   // same track title. No media or external playback session is required.

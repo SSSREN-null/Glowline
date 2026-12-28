@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, value) => fn(value));
 contextBridge.exposeInMainWorld('glow', {
+  menuArt: (key) => ipcRenderer.invoke('menu-art', key),
   state: () => ipcRenderer.invoke('state'),
   onState: on('state'),
   onLevel: on('level'),

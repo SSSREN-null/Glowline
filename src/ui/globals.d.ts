@@ -7,10 +7,11 @@ interface Settings {
 interface Line { ms: number; text: string }
 interface GlowState {
   settings: Settings; hidden: boolean; lines: Line[]; status: string; track: string; local: boolean;
-  song: { title: string; artist: string; album: string; apple: boolean; cover: string | null; portrait: { id: string; pixels: string } | null };
+  song: { artKey?: number; title: string; artist: string; album: string; apple: boolean; cover: string | null; portrait: { id: string; pixels: string } | null };
   position: number; correction: number; updatedAt: number; duration: number; playing: boolean; captionOnly: boolean;
 }
 declare const glow: {
+  menuArt(key: number): Promise<string | null>;
   state(): Promise<GlowState>; onState(fn: (s: GlowState) => void): void; onLevel(fn: (value: number) => void): void; change(patch: Partial<Settings>): void;
   reset(): void; toggleHidden(): void; hideMenu(): void; media(code: number): void; profile(): void;
   minimize(): void; maximize(): void; onMaximized(fn: (on: boolean) => void): void;
