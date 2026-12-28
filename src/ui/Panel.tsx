@@ -6,6 +6,7 @@ interface Props { settings: Settings; hidden: boolean; set(patch: Partial<Settin
 export function Panel({ settings: s, hidden, set }: Props) {
   const t = (en: string, hu: string) => tr(s.english, en, hu);
 
+  const chat = s.big ? s.bigStyle === 10 : s.style === 36;
   const toggle = (label: string, checked: boolean, onChange: () => void) => (
     <label>
       {label}
@@ -15,13 +16,13 @@ export function Panel({ settings: s, hidden, set }: Props) {
   const slider = (label: string, key: 'size' | 'weight' | 'opacity', min: number, max: number, step: number, unit = '') => (
     <div>
       <label>{label}<span>{s[key]}{unit}</span></label>
-      <input type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} />
+      <input aria-label={label} type="range" min={min} max={max} step={step} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} />
     </div>
   );
   const choices = (names: string[], key: 'place' | 'align' | 'motion') => (
     <div className="row">
       {names.map((name, i) => (
-        <motion.button key={i} whileTap={{ scale: 0.93 }} className={s[key] === i ? 'on' : ''} onClick={() => set({ [key]: i })}>
+        <motion.button key={i} aria-pressed={s[key] === i} whileTap={{ scale: 0.93 }} className={s[key] === i ? 'on' : ''} onClick={() => set({ [key]: i })}>
           {name}
         </motion.button>
       ))}
@@ -35,12 +36,12 @@ export function Panel({ settings: s, hidden, set }: Props) {
         <button className={s.big ? '' : 'on'} onClick={() => set({ big: false })}>{t('Windowed', 'Ablakos')}</button>
         <button className={s.big ? 'on' : ''} onClick={() => set({ big: true })}>{t('Big screen', 'Nagy képernyő')}</button>
       </div>
-      <h2>{t('Big screen style', 'Nagy képernyős stílus')}</h2>
+      {s.big && <><h2>{t('Big screen style', 'Nagy képernyős stílus')}</h2>
       <select className="screen-select" aria-label={t('Big screen style','Nagy képernyős stílus')} value={s.bigStyle}
         onChange={e => set({ bigStyle: Number(e.target.value), big: true })}>
         {BIG.NAMES.map(([en, hu], i) => <option key={en} value={i}>{String(i + 1).padStart(2, '0')} · {t(en, hu)}</option>)}
       </select>
-      {s.big && <button className="screen-select" onClick={() => glow.hideMenu()}>{t('View full screen', 'Teljes képernyő')} ↗</button>}
+      <button className="screen-select" onClick={() => { if (hidden) glow.toggleHidden(); glow.hideMenu(); }}>{t('View full screen', 'Teljes képernyő')} ↗</button></>}
 
       <h2>{t('Lyrics', 'Felirat')}</h2>
       {toggle(t('Lyrics on the desktop', 'Felirat az asztalon'), !hidden, () => glow.toggleHidden())}
@@ -53,7 +54,7 @@ export function Panel({ settings: s, hidden, set }: Props) {
       {toggle(t('Eco mode · about 30 FPS', 'Takarékos mód · kb. 30 FPS'), s.eco, () => set({ eco: !s.eco }))}
 
       <h2>{t('Text', 'Szöveg')}</h2>
-      <select value={s.font} onChange={(e) => set({ font: Number(e.target.value) })}>
+      <select aria-label={t('Typeface','Betűtípus')} value={s.font} onChange={(e) => set({ font: Number(e.target.value) })}>
         {DATA.FONTS.map((name, i) => <option key={name} value={i}>{name}</option>)}
       </select>
       {slider(t('Size', 'Méret'), 'size', 24, 120, 2)}
@@ -61,13 +62,14 @@ export function Panel({ settings: s, hidden, set }: Props) {
       {slider(t('Opacity', 'Átlátszatlanság'), 'opacity', 20, 100, 1, '%')}
 
       <h2>{t('Position and timing', 'Hely és időzítés')}</h2>
-      {choices([t('Top', 'Fent'), t('Middle', 'Középen'), t('Bottom', 'Lent')], 'place')}
+      {!s.big && choices([t('Top', 'Fent'), t('Middle', 'Középen'), t('Bottom', 'Lent')], 'place')}
       <div className="row">
         <button onClick={() => set({ shift: s.shift - 100 })}>{t('− Earlier', 'Előbb −')}</button>
-        <button onClick={() => set({ shift: 0 })}>{`${s.shift >= 0 ? '+' : ''}${(s.shift / 1000).toFixed(1)} s`}</button>
+        <button title={t('Reset timing','Időzítés visszaállítása')} onClick={() => set({ shift: 0 })}>{`${s.shift >= 0 ? '+' : ''}${(s.shift / 1000).toFixed(1)} s`}</button>
         <button onClick={() => set({ shift: s.shift + 100 })}>{t('Later +', 'Később +')}</button>
       </div>
 
+      {s.big && <p className="note">{t('Background colors follow the album cover.', 'A háttér a borító színeit követi.')}</p>}
       <h2>{t('Colors', 'Színek')}</h2>
       <div className="row">
         {CORE.COLORS.map(([hu, en, c], i) => (
@@ -81,14 +83,14 @@ export function Panel({ settings: s, hidden, set }: Props) {
             onClick={() => set({ color: i })}
           />
         ))}
-        <input type="color" value={hex(CORE.accent(s) || s.custom)}
+        <input aria-label={t('Custom color','Egyéni szín')} type="color" value={hex(CORE.accent(s) || s.custom)}
           onChange={(e) => set({ custom: parseInt(e.target.value.slice(1), 16), color: CORE.COLORS.length })} />
       </div>
 
-      <h2>{t('Messages', 'Üzenetek')}</h2>
+      {chat && <><h2>{t('Messages', 'Üzenetek')}</h2>
       {choices([t('Left', 'Balra'), t('Center', 'Középen'), t('Right', 'Jobbra')], 'align')}
       {choices([t('Quick', 'Gyors'), t('Smooth', 'Lágy'), t('Slow', 'Lassú')], 'motion')}
-      {toggle(t('Accent color for messages', 'Kiemelőszín az üzenetekhez'), s.themed, () => set({ themed: !s.themed }))}
+      {toggle(t('Accent color for messages', 'Kiemelőszín az üzenetekhez'), s.themed, () => set({ themed: !s.themed }))}</>}
 
       <h2>{t('Icon', 'Ikon')}</h2>
       <div className="row">

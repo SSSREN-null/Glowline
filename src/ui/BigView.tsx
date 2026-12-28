@@ -127,7 +127,7 @@ export function BigView({ state, demo = false }: { state: GlowState; demo?: bool
   const art = url === thumbnail.url ? thumbnail : { ...thumbnail, url };
   // Retain the palette layer across track changes so the outgoing colors
   // can blend into the next sleeve, while all timed words reset immediately.
-  return <div className="album-light" data-blend={state.playing && !state.settings.eco}
+  return <div className="album-light" data-contrast={state.settings.background} data-blend={state.playing && !state.settings.eco}
     style={{ '--gl-primary': art.colors[0], '--gl-secondary': art.colors[1], '--gl-third': art.colors[2] } as React.CSSProperties}>
     <Screen art={art} key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />
   </div>;

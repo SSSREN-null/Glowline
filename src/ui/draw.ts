@@ -8,7 +8,9 @@ export const demo = (english: boolean): Line[] => (english
   : ['Az utcai lámpák alatt', 'Kékben ébred a város', 'Elgurul az utolsó vonat', 'Árnyék fut a folyón', 'Hajnalodik az utcán'])
   .map((text, i) => ({ ms: i * 2200, text }));
 
-export const position = (s: GlowState) => s.position + (s.playing ? Date.now() - s.updatedAt : 0);
+export const position = (s: GlowState) => CORE.playbackPosition(s, Date.now());
+let peak = 0, lastSample = 0;
+glow.onLevel(value => { peak = value; lastSample = performance.now(); });
 
 function backdrop(ctx: CanvasRenderingContext2D, w: number, h: number, style: number) {
   const g = ctx.createLinearGradient(0, 0, w, h);
@@ -40,7 +42,7 @@ export function drawPreview(canvas: HTMLCanvasElement, scene: any, state: GlowSt
     status: state.status,
     now: live ? position(state) - s.shift : (at - born) % 11000,
     playing: live ? state.playing : true,
-    level: 0
+    level: live && state.playing && s.beat && at - lastSample < 450 ? peak : 0
   });
   const ctx = canvas.getContext('2d')!;
   backdrop(ctx, w, h, s.style);

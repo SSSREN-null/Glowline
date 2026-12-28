@@ -43,8 +43,7 @@ export function Player({ state }: { state: GlowState }) {
   const elapsed = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const paint = () => {
-      const dt = playing ? Math.max(0, Date.now() - state.updatedAt) : 0;
-      const now = Math.max(0, Math.min(state.duration, state.position + dt + state.correction * Math.min(dt / 1000, 1)));
+      const now = Math.min(state.duration, CORE.playbackPosition(state, Date.now()));
       if (progress.current) progress.current.style.transform = 'scaleX(' + (state.duration ? now / state.duration : 0) + ')';
       if (elapsed.current && elapsed.current.textContent !== clock(now)) elapsed.current.textContent = clock(now);
     };
@@ -55,7 +54,7 @@ export function Player({ state }: { state: GlowState }) {
   return (
     <div id="player" data-playing={active && playing} data-eco={state.settings.eco}
       style={{ '--art-tint': art?.tint ?? '#6846bc', '--signal': song.apple ? '#ff879f' : '#62eba1' } as CSSProperties}>
-      <button className="jacket" disabled={!song.portrait?.id} onClick={() => glow.profile()}
+      <button className="jacket" disabled={!song.portrait?.id} title={song.portrait?.id ? t('Open artist on Spotify','Előadó megnyitása a Spotifyon') : song.album} onClick={() => glow.profile()}
         aria-label={song.portrait?.id ? t('Open artist on Spotify', 'Előadó megnyitása a Spotifyon') : t('Album cover', 'Albumborító')}>
         <i className="vinyl" aria-hidden="true" />
         <span className="sleeve-art">
@@ -76,7 +75,7 @@ export function Player({ state }: { state: GlowState }) {
         </motion.div>
         <div className="player-clock">
           <span ref={elapsed} />
-          <div id="time"><div ref={progress} /></div>
+          <div id="time" aria-hidden="true"><div ref={progress} /></div>
           <span>{state.duration ? clock(state.duration) : '–:––'}</span>
         </div>
       </div>

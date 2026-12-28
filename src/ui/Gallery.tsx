@@ -23,7 +23,7 @@ function Card({ id, settings, onSelect, onFavorite }: CardProps) {
   const favorite = Boolean((settings.favorites >> BigInt(id)) & 1n);
   return (
     <motion.div
-      layout
+      layout={!settings.eco}
       className={settings.style === id ? 'card on' : 'card'}
       title={word(settings.english, DATA.NOTES[id])}
       initial={{ opacity: 0, scale: 0.92 }}
@@ -32,10 +32,17 @@ function Card({ id, settings, onSelect, onFavorite }: CardProps) {
       whileHover={{ y: -4 }}
       whileTap={{ scale: 0.97 }}
       onClick={onSelect}
+      onKeyDown={e => {
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault(); onSelect();
+        }
+      }}
+      tabIndex={0} role="group" aria-label={word(settings.english, DATA.STYLES[id])}
     >
       <canvas ref={ref} width={520} height={id === 36 ? 300 : 220} />
       <motion.button
-        aria-label="Favorite"
+        aria-label={tr(settings.english, 'Favorite', 'Kedvenc') + ' · ' + word(settings.english, DATA.STYLES[id])}
+        aria-pressed={favorite}
         whileTap={{ scale: 1.5, rotate: 72 }}
         onClick={(e) => { e.stopPropagation(); onFavorite(); }}
       >
@@ -59,9 +66,7 @@ export function Gallery({ ids, settings, onSelect, onFavorite }: Props) {
           <Card key={id} id={id} settings={settings} onSelect={() => onSelect(id)} onFavorite={() => onFavorite(id)} />
         ))}
       </AnimatePresence>
-      {ids.length === 0 && (
-        <p className="note">{tr(settings.english, 'Save favorite styles with the star.', 'A csillaggal mentheted a kedvenc stílusaidat.')}</p>
-      )}
+
     </div>
   );
 }

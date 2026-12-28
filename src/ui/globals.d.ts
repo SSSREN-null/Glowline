@@ -2,10 +2,11 @@
 interface Settings {
   english: boolean; favorites: bigint; motion: number; themed: boolean; align: number; style: number; color: number;
   place: number; size: number; shift: number; showNext: boolean; beat: boolean; eco: boolean; font: number;
-  background: boolean; weight: number; opacity: number; custom: number; icon: number; big: boolean; bigStyle: number;
+  background: boolean; weight: number; opacity: number; custom: number; icon: number; big: boolean; bigStyle: number; bigFavorites: number;
 }
 interface Line { ms: number; text: string; onsets?: number[] }
 interface GlowState {
+  kind: string;
   settings: Settings; hidden: boolean; lines: Line[]; status: string; track: string; local: boolean;
   song: { artKey?: number; title: string; artist: string; album: string; apple: boolean; cover: string | null; portrait: { id: string; pixels: string } | null };
   screenPosition?: number; playbackRate?: number;
@@ -20,6 +21,8 @@ declare const glow: {
 };
 declare const DATA: { STYLES: string[]; FONTS: string[]; KINDS: string[]; NOTES: string[]; SAMPLES: string[]; TINTS: [number, number][]; EN: Record<string, string> };
 declare const CORE: {
+  playbackPosition(s: GlowState, at: number): number;
+  styleMatches(query: string, labels: string[]): boolean;
   COLORS: [string, string, number][]; accent(s: Settings): number; gallery(filter: number, favorites: bigint): number[];
   phrasePages(words: string[], duration: number): number[];
   bubblePage(words: string[], word: number): { start: number; end: number };

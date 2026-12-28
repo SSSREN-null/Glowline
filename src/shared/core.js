@@ -7,11 +7,11 @@ const COLORS = [
 const DEFAULTS = {
   english: true, favorites: 0n, motion: 1, themed: false, align: 1, style: 0, color: 4, place: 2, size: 56,
   shift: 0, showNext: true, beat: true, eco: false, font: 0, background: false, weight: 700, opacity: 100,
-  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0,
+  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0, bigFavorites: 0,
 };
 // Same order as the v25 settings.txt, so old preferences load unchanged.
 const ORDER = ['style', 'color', 'place', 'size', 'shift', 'showNext', 'font', 'background', 'weight', 'opacity',
-  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle'];
+  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle', 'bigFavorites'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function parseSettings(text) {
@@ -29,7 +29,8 @@ function parseSettings(text) {
   s.size = clamp(s.size, 24, 120);
   s.shift = clamp(s.shift, -10000, 10000);
   s.font = clamp(s.font, 0, 15);
-  s.weight = s.weight === 400 || s.weight === 900 ? s.weight : 700;
+  s.weight = clamp(Math.round(s.weight / 100) * 100, 400, 900);
+  s.bigFavorites &= (1 << 21) - 1;
   s.opacity = clamp(s.opacity, 20, 100);
   s.custom &= 0xffffff;
   s.icon = clamp(s.icon, 0, 5);
@@ -338,7 +339,18 @@ function screenCue(lines, now, end, chat, playing) {
   return { line, word, wordMs, typing: dots <= now, delay: Math.max(1, wake - now) };
 }
 
-const api = { albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+function playbackPosition(state, at) {
+  const dt = state.playing ? Math.max(0, at - state.updatedAt) : 0;
+  return Math.max(0, (state.screenPosition ?? state.position) + dt * (state.playbackRate ?? 1));
+}
+
+function styleMatches(query, labels) {
+  const fold = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const haystack = fold(labels.join(' '));
+  return fold(query).trim().split(/\s+/).every(term => haystack.includes(term));
+}
+
+const api = { playbackPosition, styleMatches, albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

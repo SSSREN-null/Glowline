@@ -505,3 +505,14 @@
 @container (aspect-ratio < 1/1) {
   .big .badge { max-width:80cqw; right:4cqw }
 }
+
+/* Additional contrast stays behind the words and does not tint the art. */
+.album-light[data-contrast=true] .big:not(.k6) .lineBox .line,
+.album-light[data-contrast=true] .show:not(.editorial,.duet) .phrase p {
+  background:#080912a8; border-radius:.36em; box-shadow:0 0 0 .11em #080912a8;
+  text-shadow:0 .04em .14em #000a;
+}
+.album-light[data-contrast=true] .editorial .phrase p,
+.album-light[data-contrast=true] .k6 .lineBox .line { background:#fff9edeb; border-radius:.2em }
+.album-light[data-contrast=true] .k10 .chat { background:linear-gradient(transparent,#07071687); border-radius:3cqh }
+.album-light[data-contrast=true] .duet .phrase p { box-shadow:0 0 0 .12em #050611ae }

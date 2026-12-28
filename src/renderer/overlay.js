@@ -29,8 +29,7 @@ function frame(at) {
     canvas.height = height;
   }
   canvas.style.opacity = state.settings.opacity / 100;
-  const since = state.playing ? Date.now() - state.updatedAt : 0;
-  const now = state.position + since + (state.correction * Math.min(since, 1000)) / 1000 - state.settings.shift;
+  const now = CORE.playbackPosition(state, Date.now()) - state.settings.shift;
   scene.frame(ctx, width, height, { ...state, now, level });
 }
 

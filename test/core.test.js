@@ -251,3 +251,25 @@ test('screen clock catches forward drift immediately and accepts playback speed'
   assert.equal(p.screenPosition, 110);
   assert.equal(p.playbackRate, 1);
 });
+
+test('saved screen favorites and all six weights survive reopening without affecting window favorites', () => {
+  for (let weight = 400; weight <= 900; weight += 100) {
+    const source = { ...core.DEFAULTS, weight, favorites: 1n << 36n, bigFavorites: (1 << 20) | 1 };
+    const saved = core.serializeSettings(source);
+    assert.deepStrictEqual(core.parseSettings(saved), source);
+    assert.equal(core.parseSettings(saved.split(' ').slice(0, -1).join(' ')).bigFavorites, 0);
+  }
+});
+test('bilingual gallery search handles accents and multiple terms', () => {
+  const labels = ['Kinetic stack', 'Szólépcső', '19'];
+  assert.equal(core.styleMatches('szolepcso', labels), true);
+  assert.equal(core.styleMatches('19 STACK', labels), true);
+  assert.equal(core.styleMatches('19 bubbles', labels), false);
+});
+test('preview and player share rate, pause and seek behavior', () => {
+  const media = { position: 50, screenPosition: 300, updatedAt: 1000, playing: true, playbackRate: 1.5 };
+  assert.equal(core.playbackPosition(media, 1600), 1200);
+  assert.equal(core.playbackPosition(media, 999), 300);
+  assert.equal(core.playbackPosition({ ...media, playing: false }, 2500), 300);
+  assert.equal(core.playbackPosition({ ...media, screenPosition: 0 }, 1000), 0);
+});

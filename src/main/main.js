@@ -56,19 +56,19 @@ function stopHelper(script) {
   child?.kill();
 }
 
-function sendPulse(line, big) {
+function sendPulse(line) {
   const peak = Number(line);
   const value = Number.isFinite(peak) ? Math.min(1, Math.max(0, peak)) : 0;
   overlay?.webContents.send('level', value);
-  if (big && menu?.isVisible() && !menu.isMinimized()) menu.webContents.send('level', value);
+  if (menu?.isVisible() && !menu.isMinimized()) menu.webContents.send('level', value);
 }
 
 function syncMeter() {
   const wanted = settings.beat && player.playing && !hidden && player.lines.length > 0;
-  if (wanted) keepRunning('meter.ps1', line => sendPulse(line, settings.big));
+  if (wanted) keepRunning('meter.ps1', sendPulse);
   else {
     stopHelper('meter.ps1');
-    sendPulse(0, settings.big);
+    sendPulse(0);
   }
 }
 
@@ -107,6 +107,7 @@ function statusText() {
   const en = settings.english;
   const t = player.track;
   switch (player.status) {
+    case 'loading': return en ? 'Finding timed lyrics…' : 'Időzített dalszöveg keresése…';
     case 'starting': return en ? 'Starting Glowline…' : 'Indul a Glowline…';
     case 'idle': return en ? 'Play a song in Spotify or Apple Music' : 'Indíts el egy számot a Spotifyban vagy az Apple Musicban';
     case 'fail': return en ? 'Windows media controls unavailable' : 'Nem sikerült olvasni a Windowsból.';
@@ -191,7 +192,8 @@ function showMenu() {
   menu = new BrowserWindow({
     // Frameless and transparent, so the page can draw its own title bar and rounded corners (also on Windows 10).
     // Windows cannot resize or maximize such a window natively: toggleMaximize does it by hand.
-    width: 1180, height: 780, frame: false, transparent: true, resizable: false, maximizable: false, title: 'Glowline',
+    width: Math.min(1180, screen.getPrimaryDisplay().workAreaSize.width),
+    height: Math.min(780, screen.getPrimaryDisplay().workAreaSize.height), frame: false, transparent: true, resizable: false, maximizable: false, title: 'Glowline',
     icon: iconPath(), show: false, webPreferences,
   });
   restoreBounds = null;
@@ -293,7 +295,7 @@ ipcMain.on('change', (_e, patch) => {
   if (patch?.favorites !== undefined && typeof patch.favorites !== 'bigint') delete patch.favorites;
   change(patch);
 });
-ipcMain.on('reset', () => change({ ...core.DEFAULTS, english: settings.english, favorites: settings.favorites }));
+ipcMain.on('reset', () => change({ ...core.DEFAULTS, english: settings.english, favorites: settings.favorites, bigFavorites: settings.bigFavorites }));
 ipcMain.on('toggle-hidden', toggleHidden);
 ipcMain.on('hide-menu', () => menu?.close());
 ipcMain.on('minimize', () => menu?.minimize());
@@ -374,6 +376,27 @@ async function inspectBigScreen() {
       throw Error('Screen check failed: ' + label + ' ' + details);
     }
   }
+  const library = { ...sample, settings: { ...core.DEFAULTS, big: true, bigStyle: 10,
+    bigFavorites: 1 << 10, english: false, background: true } };
+  preview.send('state', library);
+  await expectView(preview, `() => document.querySelectorAll('.screen-choices button').length === 21 &&
+    document.querySelector('.big-nav button')?.getAttribute('aria-pressed') === 'true' &&
+    document.querySelector('#hero .album-light[data-contrast=true] .chat') &&
+    document.querySelector('#style-search') && document.querySelector('#open-lrc') &&
+    document.documentElement.lang === 'hu'`, 'Hungarian library');
+  await preview.executeJavaScript("document.querySelector('.fav-filter').click(); true");
+  await expectView(preview, `() => document.querySelectorAll('.screen-choices button').length === 1 &&
+    document.querySelector('.screen-choices button b').textContent.includes('Buborékok')`, 'screen favorites');
+  await preview.executeJavaScript(`document.querySelector('.fav-filter').click();
+    const searchBox = document.querySelector('#style-search');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(searchBox,'szolepcso');
+    searchBox.dispatchEvent(new Event('input',{bubbles:true})); true`);
+  await expectView(preview, `() => document.querySelectorAll('.screen-choices button').length === 1 &&
+    document.querySelector('.screen-choices button b').textContent.includes('Szólépcső')`, 'accentless search');
+  await preview.executeJavaScript(`document.querySelector('#style-search').dispatchEvent(
+    new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); true`);
+  await expectView(preview, "() => document.querySelectorAll('.screen-choices button').length === 21", 'clear search');
+  trace('library verified: favorites, accentless search, escape, local lyrics and contrast');
   const white = { ...fixture.song, cover: Buffer.alloc(256 * 256 * 4, 255).toString('base64') };
   for (const [width, height] of [[640, 360], [320, 480], [840, 360]]) {
     await preview.executeJavaScript(`Object.assign(document.getElementById('hero').style,
@@ -638,8 +661,8 @@ async function inspectBigScreen() {
       getComputedStyle(orbit).animationPlayState === 'running';
   }`, 'album orbit');
   const hit = () => {
-    sendPulse('1.5', true);
-    sendPulse('0', true);
+    sendPulse('1.5');
+    sendPulse('0');
   };
   hit();
   const pulses = setInterval(hit, 100);
@@ -662,7 +685,7 @@ async function inspectBigScreen() {
       i.style.transform === 'scaleY(0.060)')`, 'paused meter');
   for (const view of views) view.send('state', { ...spectrum, settings: { ...spectrum.settings, eco: true, beat: false } });
   await both("() => document.querySelectorAll('.spectrum.eco .bars i').length === 32", 'eco meter');
-  sendPulse('1', true);
+  sendPulse('1');
   await both("() => parseFloat(document.querySelectorAll('.spectrum .bars i')[15].style.transform.slice(7)) < .1", 'disabled meter');
   await both("() => !document.querySelector('.album-fx')", 'eco scene cleanup');
   trace('album motion verified in preview and overlay, including reduced motion and eco');
