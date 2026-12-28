@@ -81,3 +81,13 @@ test('full screen accepts both Windows cover and artist thumbnail pixels', () =>
   }
   assert.equal(core.artSide(null), 0);
 });
+
+test('short cues and rapid single-word styles skip lengthy entrances', () => {
+  const lines = [{ ms: 100, text: 'one' }, { ms: 250, text: 'egy két három négy öt' },
+    { ms: 1250, text: 'end' }];
+  assert.equal(core.fastCue(lines, -1, false), false);
+  assert.equal(core.fastCue(lines, 0, false), true);
+  assert.equal(core.fastCue(lines, 1, false), false);
+  assert.equal(core.fastCue(lines, 1, true), true);
+  assert.equal(core.fastCue(lines, 2, true), false);
+});

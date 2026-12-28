@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useTransform, type MotionValue } from 'framer-motion';
-import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import type { CSSProperties, RefObject } from 'react';
+import { useLyricFit } from './useLyricFit';
 
 interface Props {
   state: GlowState; demo: boolean; line: number; word: number;
@@ -13,31 +14,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 // Measure the text box only on a new phrase, font load or viewport resize.
 // Keep room for ascenders and for the active word's vertical motion.
 function Phrase({ text, active, font, size, weight }: { text: string; active: number; font: string; size: number; weight: number }) {
-  const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const node = box.current!;
-    const content = node.firstElementChild as HTMLParagraphElement;
-    const fit = () => {
-      if (!node.isConnected || !node.clientHeight) return;
-      content.style.fontSize = '';
-      let hi = parseFloat(getComputedStyle(content).fontSize) * Math.max(.65, Math.min(1.7, size / 56));
-      content.style.fontSize = hi + 'px';
-      if (content.scrollHeight <= node.clientHeight && content.scrollWidth <= node.clientWidth) return;
-      let lo = 1;
-      for (let n = 0; n < 8; n++) {
-        const mid = (lo + hi) / 2;
-        content.style.fontSize = mid + 'px';
-        if (content.scrollHeight <= node.clientHeight && content.scrollWidth <= node.clientWidth) lo = mid;
-        else hi = mid;
-      }
-      content.style.fontSize = lo + 'px';
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(node);
-    fit();
-    void document.fonts.ready.then(fit);
-    return () => observer.disconnect();
-  }, [text, font, size, weight]);
+  const box = useLyricFit(text, font, size, weight);
   return <div ref={box} className="phrase"><p style={{ fontWeight: weight === 700 ? undefined : weight }}>{text.split(/\s+/).map((w, j) =>
     <span key={j} className={j === active ? 'lit' : j < active ? 'past' : 'future'}>{w}</span>
   )}</p></div>;
@@ -59,6 +36,7 @@ export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
   const current = stack ? words[word] ?? words[0] : text;
   const before = stack ? words[word - 1] ?? '' : lines[index - 1]?.text;
   const after = stack ? words[word + 1] ?? '' : lines[index + 1]?.text;
+  const fast = CORE.fastCue(lines, index, stack);
   const id = stack ? index + '-' + word : String(index);
   const right = mode === 'duet' && index % 2 === 1;
   const font = DATA.FONTS[s.font] || 'system-ui';
@@ -87,9 +65,9 @@ export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
       <div className="lines">
         <AnimatePresence initial={false}>
           <motion.div className="verse" key={id}
-            initial={{ opacity: 0, y: mode === 'duet' ? 0 : 22, x: mode === 'duet' ? (right ? 34 : -34) : 0 }}
+            initial={fast ? false : { opacity: 0, y: mode === 'duet' ? 0 : 22, x: mode === 'duet' ? (right ? 34 : -34) : 0 }}
             animate={{ opacity: 1, x: 0, y: 0 }}
-            exit={{ opacity: 0, y: -16, transition: { duration: 0.13 } }}
+            exit={{ opacity: 0, y: -16, transition: { duration: fast ? 0.04 : 0.13 } }}
             transition={{ duration: stack ? 0.13 : 0.28, ease: [0.2, 0.75, 0.2, 1] }}>
             {s.showNext && <div className="context previous">{before}</div>}
             <Phrase text={current} active={active} font={font} size={s.size} weight={s.weight} />

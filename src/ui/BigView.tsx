@@ -1,6 +1,7 @@
 // The big screen lyrics: React draws the words, Framer Motion moves them.
 import { AnimatePresence, motion, motionValue, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
+import { useLyricFit } from './useLyricFit';
 import { Stage } from './Stage';
 import { Chat } from './Chat';
 
@@ -10,7 +11,7 @@ const fade = (sung: boolean) => ({ opacity: sung ? 1 : 0.3, filter: sung ? 'blur
 const hidden = { opacity: 0, filter: 'blur(14px)' };
 
 const LOOKS: Look[] = [
-  { from: { ...hidden, y: 30 }, to: (sung, on) => ({ ...fade(sung), y: on ? -8 : 0, fontSize: on ? '10cqh' : '4.4cqh' }) },
+  { from: { ...hidden, y: 30 }, to: (sung, on) => ({ ...fade(sung), y: on ? '-.09em' : '0em', scale: on ? 1.08 : 1, color: on ? '#ffebbd' : '#ffffff' }) },
   { from: { ...hidden, scale: 3.2, rotate: -14 }, to: () => ({ opacity: 1, filter: 'blur(0px)', scale: 1, rotate: 0 }) },
   { from: { ...hidden, x: 90, rotateY: 60 }, to: (sung, on) => ({ ...fade(sung), x: 0, rotateY: 0, scale: on ? 1.12 : 1 }) },
   { from: { ...hidden, rotateX: -90 }, to: (sung, on) => ({ ...fade(sung), rotateX: 0, y: on ? -10 : 0 }) },
@@ -95,6 +96,12 @@ function useArt(state: GlowState) {
   }, [cover, portrait, state.settings.color, state.settings.custom]);
 }
 
+function LineBox({ text, settings, children }: { text: string; settings: Settings; children: React.ReactNode }) {
+  const ref = useLyricFit(text, DATA.FONTS[settings.font], settings.size, settings.weight);
+  return <div ref={ref} className="lineBox"><p className="line"
+    style={{ fontWeight: settings.weight === 700 ? undefined : settings.weight }}>{children}</p></div>;
+}
+
 export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
   return <Screen key={JSON.stringify([state.song?.title, state.song?.artist, state.settings.bigStyle, demo])} state={state} demo={demo} />;
 }
@@ -114,11 +121,12 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const look = LOOKS[kind] ?? LOOKS[0];
   const shown = ONE_WORD.includes(kind) ? [words[word] ?? words[0]] : words;
   const icons = words.map(BIG.emojiFor);
+  const fast = CORE.fastCue(state.lines, line, ONE_WORD.includes(kind));
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
 
   if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
-  const side = (d: number) => <p className="side">{state.lines[line + d]?.text}</p>;
+  const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{state.lines[line + d]?.text}</p>;
 
   return (
     <div className={`big k${kind} ${s.eco ? 'eco' : ''} ${state.playing ? '' : 'paused'}`} style={{ '--art': art.colors[0], fontFamily: kind ? DATA.FONTS[s.font] : undefined, opacity: s.opacity / 100 } as React.CSSProperties}>
@@ -159,28 +167,33 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
       ))}
       {kind !== 10 && <motion.div className="stage" style={{ scale: textScale, perspective: 900 }}>
         {s.showNext && (kind === 2 || kind === 3 || kind === 6) && side(-1)}
-        <AnimatePresence mode="popLayout">
-          <motion.p key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="line" style={{ maxWidth: "100%", fontSize: ONE_WORD.includes(kind) ? `min(22cqh, ${132 / Math.max(1, [...shown[0]].length)}cqw)` : text.length > 58 ? "4.6cqh" : undefined }}
-            initial={{ y: kind === 3 ? 90 : 30 }} animate={{ y: 0 }} exit={{ opacity: 0, y: -70, filter: 'blur(16px)', scale: kind === 8 ? 4 : 0.9, transition: { duration: 0.35 } }}>
-            {shown.map((w, k) => {
-              const at = ONE_WORD.includes(kind) ? word : k;
-              const sung = at <= word;
-              const on = at === word;
-              return (
-                <motion.span key={k} initial={look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
-                  {kind === 6
-                    ? [...w].map((ch, i) => (
-                      <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: sung ? i * 0.05 : 0, duration: 0 }}>{ch}</motion.b>
-                    ))
-                    : w}
-                  {kind === 5 && sung && icons[k] && (
-                    <motion.em initial={{ scale: 0, y: 30 }} animate={{ scale: on ? 1.4 : 1, y: 0, rotate: [-8, 8, 0] }} transition={{ duration: 0.5 }}>{icons[k]}</motion.em>
-                  )}
-                </motion.span>
-              );
-            })}
-          </motion.p>
-        </AnimatePresence>
+        <div className="cueArea">
+          <AnimatePresence>
+            <motion.div key={`${kind}-${line}-${ONE_WORD.includes(kind) ? word : ''}`} className="cueLayer"
+              initial={fast ? false : { y: kind === 3 ? '4cqh' : '1.6cqh' }} animate={{ y: '0cqh' }}
+              exit={{ opacity: 0, y: '-2cqh', transition: { duration: fast ? 0.04 : 0.14 } }}>
+              <LineBox text={shown.join(' ')} settings={s}>
+                {shown.map((w, k) => {
+                  const at = ONE_WORD.includes(kind) ? word : k;
+                  const sung = at <= word;
+                  const on = at === word;
+                  return (
+                    <motion.span key={k} initial={fast ? false : look.from} animate={look.to(sung, on, k)} transition={[5, 7, 9].includes(kind) ? { duration: 0.3, ease: 'easeOut' } : pop}>
+                      {kind === 6
+                        ? [...w].map((ch, i) => (
+                          <motion.b key={i} initial={{ opacity: 0 }} animate={{ opacity: sung ? 1 : 0 }} transition={{ delay: on && !fast && state.playing ? i * Math.min(.035, .14 / w.length) : 0, duration: 0 }}>{ch}</motion.b>
+                        ))
+                        : w}
+                      {kind === 5 && sung && icons[k] && (
+                        <motion.em initial={{ scale: 0, y: 30 }} animate={{ scale: on ? 1.4 : 1, y: 0, rotate: [-8, 8, 0] }} transition={{ duration: 0.5 }}>{icons[k]}</motion.em>
+                      )}
+                    </motion.span>
+                  );
+                })}
+              </LineBox>
+            </motion.div>
+          </AnimatePresence>
+        </div>
         {s.showNext && (kind === 2 || kind === 3) && side(1)}
       </motion.div>}
 

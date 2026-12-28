@@ -321,8 +321,50 @@ async function inspectBigScreen() {
     })`);
     if (!check) throw Error('Failed to display ' + names[i]);
   }
-  page.send('state', snapshot());
   trace('big screen styles verified ' + names.length);
+
+  // The actual menu bundle must fit dense cues in both a narrow and a wide
+  // preview. These fixtures never go through the settings-save IPC channel.
+  const preview = menu.webContents;
+  const dense = 'Árvíztűrő tükörfúrógép a fényben, ' +
+    'megszentségteleníthetetlenségeskedéseitekért '.repeat(2) + 'éjfél után';
+  const fixture = { ...sample, position: 2220,
+    lines: [{ ms: 0, text: 'Intro' }, { ms: 2000, text: dense }, { ms: 2330, text: 'Outro' }] };
+  async function expectView(view, predicate, label) {
+    const ok = await view.executeJavaScript(`new Promise(resolve => {
+      const start = performance.now();
+      function check() {
+        if ((${predicate})()) return resolve(true);
+        if (performance.now() - start > 2400) return resolve(false);
+        setTimeout(check, 35);
+      }
+      check();
+    })`);
+    if (!ok) throw Error('Screen check failed: ' + label);
+  }
+  for (const [width, height] of [[640, 360], [320, 480]]) {
+    await preview.executeJavaScript(`Object.assign(document.getElementById('hero').style,
+      { width: '${width}px', height: '${height}px', maxHeight: 'none' }); true`);
+    for (const bigStyle of [2, 5, 6, 9, 11, 15, 20]) {
+      const payload = { ...fixture, settings: { ...core.DEFAULTS, big: true, bigStyle, size: 96, english: false } };
+      preview.send('state', payload);
+      await expectView(preview, `() => {
+        const card = document.querySelectorAll('.screen-choices button');
+        const box = document.querySelector('#hero .lineBox, #hero .phrase');
+        const p = box?.firstElementChild;
+        return card.length === 21 && card[${bigStyle}].getAttribute('aria-pressed') === 'true' &&
+          p && p.textContent.includes('Árvíztűrő') && p.offsetHeight > 0 &&
+          p.offsetHeight <= box.clientHeight + 1 && p.offsetWidth <= box.clientWidth + 1 &&
+          Array.from(p.children).every(span => span.offsetWidth <= box.clientWidth + 1);
+      }`, 'fit ' + width + 'x' + height + ' ' + names[bigStyle]);
+    }
+  }
+  await preview.executeJavaScript("document.getElementById('hero').removeAttribute('style'); true");
+  preview.send('state', snapshot());
+  page.send('state', snapshot());
+  await expectView(preview, "() => !document.querySelector('#hero .big') && document.querySelectorAll('.card').length === 37", 'windowed gallery');
+  await expectView(page, "() => !document.querySelector('#big .big') && !document.querySelector('#c').hidden", 'windowed canvas');
+  trace('preview fit verified 14; windowed mode restored');
 }
 
 async function inspectMenu() {

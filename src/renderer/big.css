@@ -9,13 +9,13 @@
 .big .line { margin:0; display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:0 .42em; font-size:8cqh; font-weight:700; text-align:center; text-shadow:0 .5cqh 2cqh #0009 }
 .big .line span { display:inline-block; position:relative }
 .big .line b { font-weight:inherit }
-.big .side { margin:0; font-size:3.6cqh; opacity:.4; text-align:center }
+.big .side { margin:0; font-size:3.6cqh; opacity:.62; text-align:center }
 .big .badge { position:absolute; top:3cqh; right:2cqw; display:flex; gap:1cqw; align-items:center; padding:1cqh 2cqh 1cqh 1cqh; border-radius:6cqh; background:#0a0c1e80; font:2cqh "Segoe UI",sans-serif }
 .big .badge img, .big .badge span { width:5cqh; height:5cqh; border-radius:50% }
 .big .badge small { display:block; opacity:.65 }
 .big .star { position:absolute; left:50%; top:50%; width:.6cqh; height:.6cqh; border-radius:50%; background:#fff }
 .big .float { position:absolute; top:0; font-size:6cqh; font-style:normal; opacity:.35 }
-.big.k0 .line { font:italic 700 4.4cqh Georgia,serif; min-height:11cqh }
+.big.k0 .line { font:italic 700 8.2cqh Georgia,serif }
 .big.k1 .line { font-size:24cqh; font-weight:900; text-transform:uppercase; text-shadow:0 0 8cqh var(--art) }
 .big.k1 .cover { left:4cqw; top:auto; bottom:5cqh; width:22cqh; height:22cqh }
 .big.k2 .cover { left:8cqw; top:18cqh; width:64cqh; height:64cqh; border-radius:50%; padding:17cqh; background:repeating-radial-gradient(#0b0b0d 0 6px,#222 7px 8px) }
@@ -178,4 +178,29 @@
 .big.k10 .msg:has(.dots) { margin-top:.4cqh }
 @media (prefers-reduced-motion:reduce) {
   .big .star,.big .float,.big .spark { display:none }
+}
+
+/* Keep the center line fixed as the previous and next lines wrap. */
+.big .cueArea,.big .cueLayer,.big .lineBox { position:absolute; inset:0 }
+.big .cueArea { inset:16% 7% }
+.big .lineBox { display:flex; align-items:center; justify-content:center }
+.big .lineBox .line { width:100%; flex:none; line-height:1.22; column-gap:.36em }
+.big .lineBox .line > span { min-width:0; max-width:100%; overflow-wrap:anywhere }
+.big .stage .side { position:absolute; left:7%; right:7%; line-height:1.18; font-size:min(3.1cqh,3.8cqw); overflow:hidden }
+.big .stage .above { bottom:81% }
+.big .stage .below { top:81% }
+.big.k2 .cueArea,.big.k3 .cueArea,.big.k6 .cueArea { inset:22% 8% }
+.big.k2 .stage,.big.k3 .stage { top:12cqh; bottom:4cqh }
+.big.k4 .cueArea { inset:20% 8% 12% }
+.big.k5 .cueArea { inset:29% 9% 9% }
+.big.k5 .line em { font-size:.92em; bottom:94% }
+.big.k5 .line { row-gap:1.06em }
+.big.k1 .cueArea { inset:14% 6% 27% }
+.big.k0 .cover { opacity:.28 }
+.big.k0 .line { text-shadow:0 .05em .24em #080814d9 }
+.big.k6 .line { font-variant-ligatures:none }
+@container (aspect-ratio < 1/1) {
+  .big.k2 .stage,.big.k3 .stage { top:39cqh; bottom:2cqh }
+  .big.k2 .stage .side,.big.k3 .stage .side { font-size:min(2.4cqh,4cqw) }
+  .big.k2 .cueArea,.big.k3 .cueArea { inset:23% 7% }
 }

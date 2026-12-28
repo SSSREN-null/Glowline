@@ -141,7 +141,16 @@ function artSide(pixels) {
   return 0;
 }
 
-const api = { artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+// Keep a fast cue readable when an entrance would consume most of its time.
+function fastCue(lines, index, singleWord) {
+  const line = lines[index];
+  if (!line) return false;
+  const ms = (lines[index + 1]?.ms ?? line.ms + 5000) - line.ms;
+  const count = line.text.trim().split(/\s+/).length;
+  return ms < 500 || (singleWord && Math.min(ms, count * 800) * .9 / count < 270);
+}
+
+const api = { fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);
