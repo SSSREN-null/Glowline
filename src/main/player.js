@@ -109,7 +109,7 @@ class Player {
   art(f) {
     const [title, artist, album] = [b64(f[0]), b64(f[1]), b64(f[2])];
     const s = this.song;
-    if (f.length !== 5 || f[4].length !== 49152 || s.title !== title || s.artist !== artist || s.album !== album
+    if (f.length !== 5 || f[4].length !== 349528 || s.title !== title || s.artist !== artist || s.album !== album
       || s.apple !== (f[3] === 'apple')) return;
     s.cover = f[4];
     this.onChange();

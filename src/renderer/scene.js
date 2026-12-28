@@ -29,6 +29,7 @@ function softLine(ctx, line, y, alpha) {
 class Scene {
   constructor() {
     this.chat = new g.CHAT.Chat();
+    this.big = new g.BIG.Big();
     this.cache = new Map();
     this.fade = 0;
     this.last = performance.now();
@@ -47,6 +48,10 @@ class Scene {
     this.fade += (target - this.fade) * Math.min(1, dt * 6);
     const fade = this.fade;
     ctx.clearRect(0, 0, width, height);
+    if (song && s.big) {
+      this.big.render(ctx, width, height, input, fade);
+      return;
+    }
     if (song && s.style === 36) {
       this.chat.render(ctx, width, height, s, faces, input.now, fade,
         g.CHAT.snapshot(input.track, input.lines, s.showNext, input.now));

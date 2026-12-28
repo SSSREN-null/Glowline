@@ -30,6 +30,17 @@ export function Panel({ settings: s, hidden, set }: Props) {
 
   return (
     <motion.aside id="panel" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }}>
+      <h2>{t('Big screen', 'Nagy képernyő')}</h2>
+      {toggle(t('Full screen lyrics · Ctrl+Alt+Shift+F', 'Teljes képernyős felirat · Ctrl+Alt+Shift+F'), s.big, () => set({ big: !s.big }))}
+      <div className="row">
+        {BIG.NAMES.map(([en, hu], i) => (
+          <motion.button key={en} whileTap={{ scale: 0.93 }} className={s.bigStyle === i ? 'on' : ''}
+            onClick={() => set({ bigStyle: i, big: true })}>
+            {t(en, hu)}
+          </motion.button>
+        ))}
+      </div>
+
       <h2>{t('Lyrics', 'Felirat')}</h2>
       {toggle(t('Lyrics on the desktop', 'Felirat az asztalon'), !hidden, () => glow.toggleHidden())}
       {toggle(

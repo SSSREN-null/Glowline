@@ -41,6 +41,7 @@ export function drawPreview(canvas: HTMLCanvasElement, scene: any, state: GlowSt
     now: live ? position(state) - s.shift : (at - born) % 11000,
     playing: live ? state.playing : true,
     level: 0,
+    song: live ? state.song : null,
   });
   const ctx = canvas.getContext('2d')!;
   backdrop(ctx, w, h, s.style);

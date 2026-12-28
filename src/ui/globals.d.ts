@@ -2,7 +2,7 @@
 interface Settings {
   english: boolean; favorites: bigint; motion: number; themed: boolean; align: number; style: number; color: number;
   place: number; size: number; shift: number; showNext: boolean; beat: boolean; eco: boolean; font: number;
-  background: boolean; weight: number; opacity: number; custom: number; icon: number;
+  background: boolean; weight: number; opacity: number; custom: number; icon: number; big: boolean; bigStyle: number;
 }
 interface Line { ms: number; text: string }
 interface GlowState {
@@ -25,3 +25,4 @@ declare const ENGINE: any;
 declare const STYLE: any;
 declare const CHAT: any;
 declare const SCENE: any;
+declare const BIG: { NAMES: [string, string][] };

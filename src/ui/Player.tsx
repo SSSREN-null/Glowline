@@ -7,10 +7,11 @@ function Cover({ pixels, round }: { pixels: string | null; round: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!.getContext('2d')!;
-    c.clearRect(0, 0, 96, 96);
+    const side = pixels ? Math.round(Math.sqrt(atob(pixels).length / 4)) : 96;
+    ref.current!.width = ref.current!.height = side;
     if (pixels) {
       const bgra = Uint8Array.from(atob(pixels), (ch) => ch.charCodeAt(0));
-      const image = c.createImageData(96, 96);
+      const image = c.createImageData(side, side);
       for (let i = 0; i < bgra.length; i += 4) image.data.set([bgra[i + 2], bgra[i + 1], bgra[i], 255], i);
       c.putImageData(image, 0, 0);
       return;

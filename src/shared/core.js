@@ -7,11 +7,11 @@ const COLORS = [
 const DEFAULTS = {
   english: true, favorites: 0n, motion: 1, themed: false, align: 1, style: 0, color: 4, place: 2, size: 56,
   shift: 0, showNext: true, beat: true, eco: false, font: 0, background: false, weight: 700, opacity: 100,
-  custom: 0xa855f7, icon: 2,
+  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0,
 };
 // Same order as the v25 settings.txt, so old preferences load unchanged.
 const ORDER = ['style', 'color', 'place', 'size', 'shift', 'showNext', 'font', 'background', 'weight', 'opacity',
-  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align'];
+  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function parseSettings(text) {
@@ -35,6 +35,7 @@ function parseSettings(text) {
   s.icon = clamp(s.icon, 0, 5);
   s.motion = clamp(s.motion, 0, 2);
   s.align = clamp(s.align, 0, 2);
+  s.bigStyle = clamp(s.bigStyle, 0, 4);
   return s;
 }
 const serializeSettings = (s) =>

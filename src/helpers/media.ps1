@@ -42,14 +42,14 @@ function Read-Cover($thumb) {
         if ($memory.Length -le 0 -or $memory.Length -gt 5242880) {return}
         $memory.Position=0
         $image=[Drawing.Image]::FromStream($memory)
-        $bmp=[Drawing.Bitmap]::new(96,96)
+        $bmp=[Drawing.Bitmap]::new(256,256)
         $g=[Drawing.Graphics]::FromImage($bmp)
         $g.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $g.DrawImage($image,0,0,96,96)
+        $g.DrawImage($image,0,0,256,256)
         $g.Dispose()
-        $lock=$bmp.LockBits([Drawing.Rectangle]::new(0,0,96,96),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
-        $rgba=New-Object byte[] 36864
-        [Runtime.InteropServices.Marshal]::Copy($lock.Scan0,$rgba,0,36864)
+        $lock=$bmp.LockBits([Drawing.Rectangle]::new(0,0,256,256),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $rgba=New-Object byte[] 262144
+        [Runtime.InteropServices.Marshal]::Copy($lock.Scan0,$rgba,0,262144)
         $bmp.UnlockBits($lock)
         [Convert]::ToBase64String($rgba)
     } catch {return} finally {

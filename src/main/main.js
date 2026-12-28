@@ -127,12 +127,14 @@ function placeOverlay() {
   const chat = settings.style === 36 && player.lines.length > 0;
   let { x, width } = area;
   let height;
-  if (chat) {
+  const big = settings.big && player.lines.length > 0;
+  if (big) height = area.height;
+  else if (chat) {
     width = Math.min(area.width, Math.round(core.clamp(settings.size * 17, 460, 1320) / k));
     x += Math.round(((area.width - width) * settings.align) / 2);
     height = Math.min(area.height, Math.round((settings.size * 8) / k));
   } else height = Math.round((settings.size * 9) / 2 / k);
-  const y = [area.y, area.y + Math.round((area.height - height) / 2), area.y + area.height - height][settings.place];
+  const y = big ? area.y : [area.y, area.y + Math.round((area.height - height) / 2), area.y + area.height - height][settings.place];
   const next = { x, y, width, height };
   const now = overlay.getBounds();
   if (Object.keys(next).some((key) => next[key] !== now[key])) {
@@ -200,6 +202,7 @@ function trayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: en ? 'Open' : 'Megnyitás', click: showMenu },
     { label: hidden ? (en ? 'Show lyrics' : 'Felirat megjelenítése') : (en ? 'Hide lyrics' : 'Felirat elrejtése'), click: toggleHidden },
+    { label: en ? 'Big screen' : 'Nagy képernyő', type: 'checkbox', checked: settings.big, click: () => change({ big: !settings.big }) },
     { label: en ? 'Next favorite' : 'Következő kedvenc', click: nextFavorite },
     { label: en ? 'Messages' : 'Üzenetek', click: () => change({ style: 36 }) },
     { type: 'separator' },
@@ -322,6 +325,7 @@ app.whenReady().then(() => {
   showMenu();
   // Ctrl+Alt+Shift, so AltGr characters on a Hungarian keyboard stay usable.
   globalShortcut.register('Control+Alt+Shift+H', toggleHidden);
+  globalShortcut.register('Control+Alt+Shift+F', () => change({ big: !settings.big }));
   globalShortcut.register('Control+Alt+Shift+Q', () => app.quit());
   for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, placeOverlay);
   // Messages mode uses a different window shape once lyrics arrive.
