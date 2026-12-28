@@ -150,8 +150,8 @@
 .stack .previous { top:1% }
 .stack .upcoming { bottom:1% }
 .spectrum .bars { position:absolute; inset:58% 5% 20%; display:flex; align-items:center; justify-content:space-evenly; gap:.4cqw }
-.spectrum .bars i { background:linear-gradient(var(--accent),var(--art)); border-radius:2cqh; flex:1; opacity:.75; animation:breath 1.6s ease infinite alternate }
-@keyframes breath { from {scale:1 .24} to {scale:1 1} }
+.spectrum .bars i { background:linear-gradient(var(--accent),#fff 50%,var(--accent)); border-radius:2cqh; flex:1; height:100%; opacity:.82; transform:scaleY(.06); transition:transform 75ms ease-out }
+.spectrum.eco .bars i,.spectrum.paused .bars i { transition:none }
 .spectrum .lines { bottom:42cqh }
 .big.minimal { background:#101112; color:#f6f6f4; --accent:white; --type:min(8cqh,6cqw) }
 .minimal .phrase p { font-family:"Segoe UI",sans-serif; font-weight:500; letter-spacing:-.035em }

@@ -1,5 +1,5 @@
 // The big screen lyrics: React draws the words, Framer Motion moves them.
-import { AnimatePresence, motion, motionValue, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform, type TargetAndTransition } from 'framer-motion';
 import { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { useLyricFit } from './useLyricFit';
 import { Stage } from './Stage';
@@ -26,9 +26,18 @@ const LOOKS: Look[] = [
 ];
 const ONE_WORD = [1, 8];
 
-// Loudness of the sound (0..1) from the meter helper; one listener for the whole page.
-const level = motionValue(0);
-glow.onLevel((value) => level.set(value));
+// Each renderer installs one IPC listener. A stalled helper must not leave
+// the cover zoomed or a peak stuck on the screen.
+const sinks = new Set<(value: number | null) => void>();
+let expiry = 0;
+glow.onLevel(value => {
+  if (!sinks.size) return;
+  for (const sink of sinks) sink(value);
+  clearTimeout(expiry);
+  expiry = window.setTimeout(() => {
+    for (const sink of sinks) sink(null);
+  }, 450);
+});
 
 /** Re-renders only when the line or the sung word changes. */
 function useWord(state: GlowState, demo: boolean) {
@@ -110,7 +119,37 @@ export function BigView({ state, demo = false }: { state: GlowState; demo?: bool
 
 function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const s = state.settings;
-  const beat = useSpring(level, { stiffness: 500, damping: 30 });
+  const reduced = useReducedMotion();
+  const live = s.beat && state.playing && !reduced && !demo;
+  const beat = useSpring(0, { stiffness: 500, damping: 36 });
+  const bars = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = bars.current;
+    const half = (row?.childElementCount ?? 0) / 2;
+    const history = new Float32Array(half);
+    let cursor = 0;
+    const pulse = (value: number | null) => {
+      if (value === null) {
+        beat.jump(0);
+        history.fill(0);
+      } else {
+        beat.set(value);
+      }
+      if (!row || !half) return;
+      cursor = (cursor + half - 1) % half;
+      history[cursor] = value ?? 0;
+      for (let i = 0; i < half; i++) {
+        const height = 0.06 + history[(cursor + i) % half] * (0.94 - 0.52 * i / half);
+        const scale = 'scaleY(' + height.toFixed(3) + ')';
+        (row.children[half - i - 1] as HTMLElement).style.transform = scale;
+        (row.children[half + i] as HTMLElement).style.transform = scale;
+      }
+    };
+    pulse(null);
+    if (!live) return;
+    sinks.add(pulse);
+    return () => { sinks.delete(pulse); };
+  }, [live, beat, s.eco]);
   const by = (max: number) => (x: number) => 1 + (s.beat && state.playing ? x * max : 0);
   const glowScale = useTransform(beat, by(0.18));
   const coverScale = useTransform(beat, by(0.075));
@@ -126,7 +165,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const fast = CORE.fastCue(state.lines, line, ONE_WORD.includes(kind));
   const mood = icons.filter((icon, k): icon is string => Boolean(icon) && k <= word);
 
-  if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} />;
+  if (kind >= 11) return <Stage state={state} demo={demo} art={art} line={line} word={word} meter={meter} beat={beat} bars={bars} />;
   const cover = art.url ? <img src={art.url} alt="" /> : <span style={{ background: art.colors[0] }} />;
   const side = (d: number) => <p className={d < 0 ? "side above" : "side below"}>{state.lines[line + d]?.text}</p>;
 

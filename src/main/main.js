@@ -39,11 +39,13 @@ function keepRunning(script, onLine) {
   if (helpers.has(script) || quitting) return;
   const child = powershell(script);
   helpers.set(script, child);
-  readline.createInterface({ input: child.stdout }).on('line', onLine);
+  readline.createInterface({ input: child.stdout }).on('line', line => {
+    if (helpers.get(script) === child) onLine(line);
+  });
   const restart = () => {
     if (helpers.get(script) !== child) return;
     helpers.delete(script);
-    if (!quitting) setTimeout(() => keepRunning(script, onLine), 8000);
+    if (!quitting) setTimeout(() => script === "meter.ps1" ? syncMeter() : keepRunning(script, onLine), 8000);
   };
   child.on('error', restart);
   child.on('exit', restart);
@@ -54,12 +56,19 @@ function stopHelper(script) {
   child?.kill();
 }
 
+function sendPulse(line, big) {
+  const peak = Number(line);
+  const value = Number.isFinite(peak) ? Math.min(1, Math.max(0, peak)) : 0;
+  overlay?.webContents.send('level', value);
+  if (big && menu?.isVisible() && !menu.isMinimized()) menu.webContents.send('level', value);
+}
+
 function syncMeter() {
   const wanted = settings.beat && player.playing && !hidden && player.lines.length > 0;
-  if (wanted) keepRunning('meter.ps1', (line) => overlay?.webContents.send('level', Number(line) || 0));
+  if (wanted) keepRunning('meter.ps1', line => sendPulse(line, settings.big));
   else {
     stopHelper('meter.ps1');
-    overlay?.webContents.send('level', 0);
+    sendPulse(0, settings.big);
   }
 }
 
@@ -378,6 +387,30 @@ async function inspectBigScreen() {
         live.textContent.includes('Árvíztűrő') && !live.textContent.includes('után');
     }`, 'bubble seek ' + width);
   }
+  // Exercise the same IPC channel as the Windows audio helper in both bundles.
+  const spectrum = { ...sample, playing: true, updatedAt: Date.now(),
+    settings: { ...core.DEFAULTS, big: true, bigStyle: 19, beat: true } };
+  const views = [preview, page];
+  const both = (predicate, label) => Promise.all(views.map(view =>
+    expectView(view, predicate, label + (view === page ? ' overlay' : ' preview'))));
+  for (const view of views) view.send('state', spectrum);
+  await both("() => document.querySelectorAll('.spectrum .bars i').length === 64", 'spectrum ready');
+  sendPulse('1.5', true);
+  sendPulse('0', true);
+  await both(`() => {
+    const b = document.querySelectorAll('.spectrum .bars i');
+    const height = i => parseFloat(b[i].style.transform.slice(7));
+    return height(30) > .9 && height(30) <= 1 && height(30) === height(33) && height(31) < .1;
+  }`, 'mirrored pulse');
+  for (const view of views) view.send('state', { ...spectrum, playing: false });
+  await both(`() => document.querySelector('.spectrum.paused') &&
+    Array.from(document.querySelectorAll('.bars i')).every(i => i.style.transform === 'scaleY(0.06)' ||
+      i.style.transform === 'scaleY(0.060)')`, 'paused meter');
+  for (const view of views) view.send('state', { ...spectrum, settings: { ...spectrum.settings, eco: true, beat: false } });
+  await both("() => document.querySelectorAll('.spectrum.eco .bars i').length === 32", 'eco meter');
+  sendPulse('1', true);
+  await both("() => parseFloat(document.querySelectorAll('.spectrum .bars i')[15].style.transform.slice(7)) < .1", 'disabled meter');
+  trace('spectrum meter verified in preview and overlay; pause, eco and beat off');
   await preview.executeJavaScript("document.getElementById('hero').removeAttribute('style'); true");
   preview.send('state', snapshot());
   page.send('state', snapshot());

@@ -4,7 +4,7 @@ import { useLyricFit } from './useLyricFit';
 
 interface Props {
   state: GlowState; demo: boolean; line: number; word: number;
-  meter: RefObject<HTMLDivElement | null>; beat: MotionValue<number>;
+  bars: RefObject<HTMLDivElement | null>; meter: RefObject<HTMLDivElement | null>; beat: MotionValue<number>;
   art: { url: string; colors: string[] };
 }
 
@@ -20,7 +20,7 @@ function Phrase({ text, active, font, size, weight }: { text: string; active: nu
   )}</p></div>;
 }
 
-export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
+export function Stage({ state, demo, art, line, word, meter, beat, bars }: Props) {
   const s = state.settings;
   const mode = modes[s.bigStyle - 11];
   const song = state.song;
@@ -41,7 +41,6 @@ export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
   const right = mode === 'duet' && index % 2 === 1;
   const font = DATA.FONTS[s.font] || 'system-ui';
   const gain = useTransform(beat, v => s.beat && state.playing ? 1 + Math.min(1, v) * 0.095 : 1);
-  const bars = useTransform(beat, v => s.beat && state.playing ? 0.45 + Math.min(1, v) * 1.2 : 0.65);
   const cover = art.url ? <img src={art.url} alt="" /> : <div className="record" />;
   const heading = s.english ? 'NOW PLAYING' : 'MOST SZÓL';
   const label = demo ? (s.english ? 'PREVIEW' : 'ELŐNÉZET') : state.playing ? heading : (s.english ? 'PAUSED' : 'SZÜNET');
@@ -53,9 +52,9 @@ export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
         {mode === 'eclipse' && <motion.div className="orb" style={{ scale: gain }} />}
         {mode === 'synth' && <><div className="sun" /><div className="grid-floor" /></>}
         {mode === 'prism' && Array.from({ length: 7 }, (_, j) => <i key={j} style={{ rotate: (j * 17 - 50) + 'deg', animationDelay: -j * 1.6 + 's' }} />)}
-        {mode === 'spectrum' && <motion.div className="bars" style={{ scaleY: bars }}>
-          {Array.from({ length: s.eco ? 32 : 64 }, (_, j) => <i key={j} style={{ height: (12 + 80 * Math.abs(Math.sin(j * 9.73))) + '%', animationDelay: -j * 0.17 + 's' }} />)}
-        </motion.div>}
+        {mode === 'spectrum' && <div className="bars" ref={bars}>
+          {Array.from({ length: s.eco ? 32 : 64 }, (_, j) => <i key={j} />)}
+        </div>}
       </div>
       <div className="topline">
         <span className="indicator"><i />{label}</span>
