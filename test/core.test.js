@@ -71,3 +71,13 @@ test('All big styles persist and older style indices stay intact', () => {
     assert.equal(core.parseSettings(serialized).bigStyle, bigStyle);
   }
 });
+
+test('full screen accepts both Windows cover and artist thumbnail pixels', () => {
+  for (const size of [96, 256]) {
+    const raw = Buffer.alloc(size * size * 4, 117).toString('base64');
+    assert.equal(core.artSide(raw), size);
+    assert.equal(core.artSide(raw.slice(1)), 0);
+    assert.equal(core.artSide('!' + raw.slice(1)), 0);
+  }
+  assert.equal(core.artSide(null), 0);
+});

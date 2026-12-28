@@ -19,6 +19,7 @@ declare const glow: {
 declare const DATA: { STYLES: string[]; FONTS: string[]; KINDS: string[]; NOTES: string[]; SAMPLES: string[]; TINTS: [number, number][]; EN: Record<string, string> };
 declare const CORE: {
   COLORS: [string, string, number][]; accent(s: Settings): number; gallery(filter: number, favorites: bigint): number[];
+  artSide(pixels: string | null): number;
   lyricAt(lines: Line[], now: number): { line: number; word: number };
   wordProgress(text: string, start: number, next: number, now: number): number[];
 };

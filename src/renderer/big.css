@@ -169,3 +169,13 @@
 @media (prefers-reduced-motion:reduce) {
   .show * { animation:none!important; transition:none!important }
 }
+
+.big.show .meta img { object-fit:contain }
+.big .context,.big .badge { pointer-events:none }
+.big .line,.big .phrase { text-wrap:balance }
+.big.k10 .bubble { overflow-wrap:anywhere; line-height:1.28 }
+.big.k10 .msg { flex-shrink:0 }
+.big.k10 .msg:has(.dots) { margin-top:.4cqh }
+@media (prefers-reduced-motion:reduce) {
+  .big .star,.big .float,.big .spark { display:none }
+}

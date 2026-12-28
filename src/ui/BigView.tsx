@@ -53,22 +53,31 @@ function useWord(state: GlowState, demo: boolean) {
 
 /** Cover pixels (base64 BGRA) as a picture and its three main colors. */
 function useArt(state: GlowState) {
-  const pixels = state.song?.cover ?? state.song?.portrait?.pixels ?? null;
+  const cover = state.song?.cover;
+  const portrait = state.song?.portrait?.pixels ?? null;
   return useMemo(() => {
     const n = CORE.accent(state.settings) || 0xa855f7;
     const own = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     const css = (c: number[]) => `rgb(${c.join()})`;
-    if (!pixels || pixels.length !== 49152 || /[^a-zA-Z0-9+/]/.test(pixels)) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
+    const side = CORE.artSide(cover);
+    const pixels = side ? cover : portrait;
+    const size = side || CORE.artSide(portrait);
+    if (!pixels || !size) return { url: '', colors: [css(own), '#3b4cca', '#c2367a'] };
     const bytes = atob(pixels);
-    const side = Math.round(Math.sqrt(bytes.length / 4));
+
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = side;
+    canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d')!;
-    const image = ctx.createImageData(side, side);
+    const image = ctx.createImageData(size, size);
     const bins = new Map<number, number[]>(); // [r, g, b, count, score]
-    for (let i = 0; i < side * side * 4; i += 4) {
+    for (let i = 0; i < size * size * 4; i += 4) {
       const r = bytes.charCodeAt(i + 2), g = bytes.charCodeAt(i + 1), b = bytes.charCodeAt(i);
-      image.data.set([r, g, b, 255], i);
+      image.data[i] = r;
+      image.data[i + 1] = g;
+      image.data[i + 2] = b;
+      image.data[i + 3] = 255;
+      // Sample one out of each 2x2 block only for the palette.
+      if (size === 256 && ((i / 4) % 2 || Math.floor(i / 1024) % 2)) continue;
       const key = ((r >> 6) << 4) | ((g >> 6) << 2) | (b >> 6);
       const bin = bins.get(key) ?? [0, 0, 0, 0, 0];
       bins.set(key, [bin[0] + r, bin[1] + g, bin[2] + b, bin[3] + 1, bin[4] + 20 + Math.max(r, g, b) - Math.min(r, g, b)]);
@@ -83,7 +92,7 @@ function useArt(state: GlowState) {
     // A one-color cover gets lighter and darker shades of that color.
     while (found.length < 3) found.push(found[0].map((v) => Math.round(found.length === 1 ? v * 0.55 : v + (255 - v) * 0.3)));
     return { url: canvas.toDataURL(), colors: found.map(css) };
-  }, [pixels, state.settings.color, state.settings.custom]);
+  }, [cover, portrait, state.settings.color, state.settings.custom]);
 }
 
 export function BigView({ state, demo = false }: { state: GlowState; demo?: boolean }) {
@@ -94,9 +103,9 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
   const s = state.settings;
   const beat = useSpring(level, { stiffness: 500, damping: 30 });
   const by = (max: number) => (x: number) => 1 + (s.beat && state.playing ? x * max : 0);
-  const glowScale = useTransform(beat, by(0.5));
-  const coverScale = useTransform(beat, by(0.18));
-  const textScale = useTransform(beat, by(0.06));
+  const glowScale = useTransform(beat, by(0.18));
+  const coverScale = useTransform(beat, by(0.075));
+  const textScale = useTransform(beat, by(0.026));
   const kind = s.bigStyle;
   const { line, word, meter } = useWord(state, demo);
   const art = useArt(state);
@@ -130,7 +139,7 @@ function Screen({ state, demo }: { state: GlowState; demo: boolean }) {
       {kind === 5 && Array.from({ length: s.eco ? 5 : 16 }, (_, n) => (
         <motion.i key={n} className="float" style={{ left: `${(n * 61.8) % 100}%` }} animate={{ y: ['110cqh', '-20cqh'], rotate: [-20, 20] }}
           transition={{ duration: 9 + (n % 5), delay: -n * 1.3, repeat: Infinity, ease: 'linear' }}>
-          {mood[n % mood.length] ?? '🎵'}
+          {mood.length ? mood[n % mood.length] : '🎵'}
         </motion.i>
       ))}
 

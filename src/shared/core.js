@@ -133,7 +133,15 @@ function gallery(filter, favorites) {
     filter === 4 ? (favorites >> BigInt(i)) & 1n : !sets[filter] || sets[filter].includes(i));
 }
 
-const api = { COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+// A 96px portrait has no base64 padding, a 256px BGRA cover has two '='.
+function artSide(pixels) {
+  if (typeof pixels !== 'string') return 0;
+  if (pixels.length === 49152 && !/[^A-Za-z0-9+/]/.test(pixels)) return 96;
+  if (pixels.length === 349528 && pixels.endsWith('==') && !/[^A-Za-z0-9+/]/.test(pixels.slice(0, -2))) return 256;
+  return 0;
+}
+
+const api = { artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

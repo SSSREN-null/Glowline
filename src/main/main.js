@@ -299,7 +299,8 @@ async function inspectBigScreen() {
   const sample = {
     ...snapshot(), hidden: false, playing: false, position: 2350, updatedAt: Date.now(),
     correction: 0, duration: 10000, captionOnly: false,
-    song: { title: 'Preview', artist: 'Glowline', album: '', apple: false, portrait: null, cover: null },
+    song: { title: 'Preview', artist: 'Glowline', album: '', apple: false, portrait: null,
+      cover: Buffer.alloc(256 * 256 * 4, 100).toString('base64') },
     lines: [{ ms: 0, text: 'Intro' }, { ms: 2000, text: 'Blue light over the city' }, { ms: 5000, text: 'Next' }],
   };
   const names = await page.executeJavaScript('BIG.NAMES.map(pair => pair[0])');
@@ -312,7 +313,7 @@ async function inspectBigScreen() {
         const root = document.querySelector('#big .big');
         const found = root && (root.classList.contains('k' + ${i}) ||
           (root.classList.contains('show') && root.querySelector('.mode-name')?.textContent === ${JSON.stringify(names[i])}));
-        if (found && root.querySelector('.line, .phrase, .bubble') && document.querySelector('#c').hidden) return resolve(true);
+        if (found && root.querySelector('img') && root.querySelector('.line, .phrase, .bubble') && document.querySelector('#c').hidden) return resolve(true);
         if (performance.now() - start > 1000) return resolve(false);
         setTimeout(read, 20);
       }

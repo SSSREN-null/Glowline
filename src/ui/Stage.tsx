@@ -12,7 +12,7 @@ const two = (n: number) => String(n).padStart(2, '0');
 
 // Measure the text box only on a new phrase, font load or viewport resize.
 // Keep room for ascenders and for the active word's vertical motion.
-function Phrase({ text, active, font }: { text: string; active: number; font: string }) {
+function Phrase({ text, active, font, size, weight }: { text: string; active: number; font: string; size: number; weight: number }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = box.current!;
@@ -20,7 +20,8 @@ function Phrase({ text, active, font }: { text: string; active: number; font: st
     const fit = () => {
       if (!node.isConnected || !node.clientHeight) return;
       content.style.fontSize = '';
-      let hi = parseFloat(getComputedStyle(content).fontSize);
+      let hi = parseFloat(getComputedStyle(content).fontSize) * Math.max(.65, Math.min(1.7, size / 56));
+      content.style.fontSize = hi + 'px';
       if (content.scrollHeight <= node.clientHeight && content.scrollWidth <= node.clientWidth) return;
       let lo = 1;
       for (let n = 0; n < 8; n++) {
@@ -36,8 +37,8 @@ function Phrase({ text, active, font }: { text: string; active: number; font: st
     fit();
     void document.fonts.ready.then(fit);
     return () => observer.disconnect();
-  }, [text, font]);
-  return <div ref={box} className="phrase"><p>{text.split(/\s+/).map((w, j) =>
+  }, [text, font, size, weight]);
+  return <div ref={box} className="phrase"><p style={{ fontWeight: weight === 700 ? undefined : weight }}>{text.split(/\s+/).map((w, j) =>
     <span key={j} className={j === active ? 'lit' : j < active ? 'past' : 'future'}>{w}</span>
   )}</p></div>;
 }
@@ -91,7 +92,7 @@ export function Stage({ state, demo, art, line, word, meter, beat }: Props) {
             exit={{ opacity: 0, y: -16, transition: { duration: 0.13 } }}
             transition={{ duration: stack ? 0.13 : 0.28, ease: [0.2, 0.75, 0.2, 1] }}>
             {s.showNext && <div className="context previous">{before}</div>}
-            <Phrase text={current} active={active} font={font} />
+            <Phrase text={current} active={active} font={font} size={s.size} weight={s.weight} />
             {s.showNext && <div className="context upcoming">{after}</div>}
           </motion.div>
         </AnimatePresence>
