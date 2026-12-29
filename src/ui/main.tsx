@@ -44,7 +44,8 @@ function App({ initial }: { initial: GlowState }) {
   const albumAvailable = !live && s.big && s.coverOnly && !state.captionOnly && Boolean(state.song.title);
   const showingAlbum = albumAvailable && albumPreview;
   const syncLabel = !live ? (state.kind === 'loading' ? t('Finding lyrics…','Dalszöveg keresése…') :
-    state.kind === 'none' || state.kind === 'error' ? t('No timed lyrics · Demo','Nincs időzített szöveg · Minta') :
+    state.kind === 'error' ? t('Lyrics unavailable · Demo','Letöltési hiba · Minta') :
+    state.kind === 'none' ? t('No timed lyrics · Demo','Nincs időzített szöveg · Minta') :
     t('Demo','Minta')) : state.lines.some(l => l.onsets?.length) ? t('Word timing','Szóidőzítés') : t('Line timing','Soridőzítés');
   const loadLyrics = async (file?: File) => {
     if (!file) return;
@@ -148,6 +149,11 @@ function App({ initial }: { initial: GlowState }) {
             <strong>{s.big ? t('Big screen','Nagy képernyő') : t('Windowed','Ablakos')} <span> / </span>
               {s.big ? BIG.NAMES[s.bigStyle][s.english ? 0 : 1] : word(s.english, DATA.STYLES[s.style])}</strong>
             <small data-live={live}>{showingAlbum ? t('Album view','Album nézet') : syncLabel}</small>
+            {!live && (state.kind === 'none' || state.kind === 'error') &&
+              <button id="retry-lyrics" className="album-toggle" onClick={() => {
+                const { title, artist, album, apple } = state.song;
+                glow.retryLyrics(JSON.stringify([title, artist, album, apple]));
+              }}>{t('Try again','Újrapróbálás')}</button>}
             {albumAvailable && <button className="album-toggle" aria-pressed={showingAlbum}
               onClick={() => setAlbumPreview(!albumPreview)}>{showingAlbum ? t('Style preview','Stílus előnézete') : t('Album preview','Album előnézete')}</button>}
             <button onClick={() => glow.toggleHidden()} aria-pressed={!state.hidden}>

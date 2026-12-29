@@ -3,17 +3,21 @@ const { parseLrc, bestMatch, playbackPosition, clockAnchor, artSide } = require(
 
 const b64 = (s) => Buffer.from(s || '', 'base64').toString('utf8');
 
-async function fetchLyrics(title, artist, durationMs, get = fetch) {
+async function fetchLyrics(title, artist, durationMs, get = fetch, signal) {
   const seconds = durationMs / 1000;
   const query = `track_name=${encodeURIComponent(title)}&artist_name=${encodeURIComponent(artist)}`;
   const json = async (url) => {
-    const res = await get(url, { signal: AbortSignal.timeout(12000), headers: { 'User-Agent': 'Glowline/26' } });
+    const res = await get(url, { signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000), headers: { 'User-Agent': 'Glowline/26' } });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
     return res.json();
   };
   const exact = await json(`https://lrclib.net/api/get?${query}&duration=${Math.round(seconds)}`).catch(() => null);
-  if (exact?.syncedLyrics) return parseLrc(exact.syncedLyrics);
+  signal?.throwIfAborted();
+  if (exact?.syncedLyrics) {
+    const lines = parseLrc(exact.syncedLyrics);
+    if (lines.length) return lines;
+  }
   const found = bestMatch(await json(`https://lrclib.net/api/search?${query}`), seconds);
   return found ? parseLrc(found) : [];
 }
@@ -50,6 +54,18 @@ class Player {
     return playbackPosition(this, at);
   }
 
+  cacheKey() {
+    const { title, artist, album, apple } = this.song;
+    return JSON.stringify([title, artist, album, apple]);
+  }
+
+  retryLyrics(key) {
+    if (!this.track || key !== this.cacheKey() || !['none', 'error'].includes(this.status)) return false;
+    void this.start(this.song.title, this.song.artist, this.track, this.duration);
+    this.onChange();
+    return true;
+  }
+
   remember(track, duration, lines, local) {
     if (!lines.length) return;
     this.recent = this.recent.filter((r) => r.track !== track || Math.abs(r.duration - duration) > 2000);
@@ -61,11 +77,12 @@ class Player {
   loadLocal(text) {
     const lines = parseLrc(text);
     if (!lines.length || !this.track) return false;
+    this.request?.abort();
     this.generation++;
     this.lines = lines;
     this.local = true;
     this.status = 'ok';
-    this.remember(this.track, this.duration, lines, true);
+    this.remember(this.cacheKey(), this.duration, lines, true);
     this.onChange();
     return true;
   }
@@ -108,6 +125,7 @@ class Player {
     // Ignore brief metadata dropouts, but clear a stopped session.
     if (++this.missing <= 4 && this.track && f[0] !== 'fail') return;
     if (!this.song.title && (this.status === 'idle' && f[0] === 'none' || this.status === 'fail' && f[0] === 'fail')) return;
+    this.request?.abort();
     this.generation++;
     if (f[0] === 'window' && f.length === 3 && f[1]) {
       const [title, artist] = [b64(f[1]), b64(f[2])];
@@ -140,8 +158,10 @@ class Player {
     this.track = track;
     this.lines = [];
     this.local = false;
+    this.request?.abort();
+    const key = this.cacheKey();
     const token = ++this.generation;
-    const known = this.recent.find((r) => r.track === track && Math.abs(r.duration - duration) <= 2000);
+    const known = this.recent.find((r) => r.track === key && Math.abs(r.duration - duration) <= 2000);
     if (known) {
       this.lines = known.lines;
       this.local = known.local;
@@ -149,19 +169,22 @@ class Player {
       return;
     }
     this.status = 'loading';
+    this.request = new AbortController();
+    const { signal } = this.request;
     let found = null;
     // A network error is retried; "no lyrics" is not.
     for (let attempt = 0; attempt < 3 && found === null && token === this.generation; attempt++) {
       try {
-        found = await this.fetcher(title, artist, duration);
+        found = await this.fetcher(title, artist, duration, undefined, signal);
       } catch {
+        if (signal.aborted) return;
         if (attempt < 2) await this.sleep(650 * (attempt + 1));
       }
     }
     if (token !== this.generation) return;
     this.status = found === null ? 'error' : found.length ? 'ok' : 'none';
     this.lines = found || [];
-    this.remember(track, duration, this.lines, false);
+    this.remember(key, duration, this.lines, false);
     this.onChange();
   }
 }

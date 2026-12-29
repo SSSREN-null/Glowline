@@ -14,5 +14,6 @@ contextBridge.exposeInMainWorld('glow', {
   minimize: () => ipcRenderer.send('minimize'),
   maximize: () => ipcRenderer.send('maximize'),
   onMaximized: on('maximized'),
+  retryLyrics: key => ipcRenderer.send('retry-lyrics', key),
   lrc: (text, trackKey) => ipcRenderer.invoke('lrc', text, trackKey),
 });

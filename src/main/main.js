@@ -311,6 +311,9 @@ ipcMain.on('profile', () => {
   const id = player.song.portrait?.id;
   if (id) shell.openExternal(`https://open.spotify.com/artist/${id}`);
 });
+ipcMain.on('retry-lyrics', (event, key) => {
+  if (event.sender === menu?.webContents) player.retryLyrics(key);
+});
 ipcMain.handle('lrc', (event, text, trackKey) => {
   const song = player.song;
   return event.sender === menu?.webContents && typeof text === 'string' && text.length < 2_000_000 &&
@@ -397,6 +400,13 @@ async function inspectBigScreen() {
       view.querySelector('.artwork-sleeve img') && view.querySelector('.artwork-status').textContent.includes('No timed lyrics') &&
       view.querySelector('.artwork-rail > div').style.transform === 'scaleX(0.5)' && document.querySelector('#c').hidden;
   }`, 'artwork when no lyrics');
+  preview.send('state', artwork);
+  await expectView(preview, "() => document.querySelector('#retry-lyrics')?.textContent === 'Try again'", 'retry unavailable lyrics');
+  preview.send('state', {...artwork, kind: 'loading'});
+  await expectView(preview, "() => !document.querySelector('#retry-lyrics')", 'prevent duplicate retry');
+  preview.send('state', {...artwork, kind: 'error', settings: {...artwork.settings, english: false}});
+  await expectView(preview, "() => document.querySelector('#retry-lyrics')?.textContent === 'Újrapróbálás'", 'Hungarian retry');
+  trace('lyrics retry states verified');
   preview.send('state', artwork);
   await expectView(preview, "() => !!document.querySelector('.album-toggle') && !!document.querySelector('#hero .lineBox')", 'album preview choice');
   await preview.executeJavaScript("document.querySelector('.album-toggle').click(); true");

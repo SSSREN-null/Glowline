@@ -375,3 +375,43 @@ test('message history keeps original word indices through gaps and backward seek
   assert.equal(scope.CHAT.snapshot('', many, true, 11000).list.length, 7);
   assert.equal(scope.CHAT.snapshot('', many, true, 0).list.length, 2);
 });
+
+test('retry belongs to the active recording, ignores double clicks and protects local lyrics', async () => {
+  const calls = [];
+  const player = new Player({onChange() {}, getShift: () => 0,
+    fetcher: (...args) => new Promise(resolve => calls.push({signal: args[4], resolve}))});
+  player.update(line('A'));
+  const old = player.cacheKey();
+  player.update(line('B'));
+  assert.ok(calls[0].signal.aborted);
+  calls[1].resolve([]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(player.retryLyrics(old), false);
+  assert.equal(player.retryLyrics(player.cacheKey()), true);
+  assert.equal(player.retryLyrics(player.cacheKey()), false);
+  assert.equal(player.loadLocal('[00:01]Local'), true);
+  assert.ok(calls[2].signal.aborted);
+  calls.forEach(c => c.resolve([{ms:0,text:'Late'}]));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(player.lines[0].text, 'Local');
+  assert.equal(player.retryLyrics(player.cacheKey()), false);
+  player.update(line('B').replace(b('ALBUM'), b('Other album')));
+  assert.equal(player.local, false);
+  assert.equal(calls.length, 4);
+  player.update(line('B'));
+  assert.equal(player.local, true);
+  assert.ok(calls[3].signal.aborted);
+});
+
+test('invalid exact lyrics fall back to a timed match and cancellation skips the search', async () => {
+  const { fetchLyrics } = require('../src/main/player');
+  let calls = 0;
+  const get = async () => ({ok:true, json: async () => ++calls === 1 ?
+    {syncedLyrics:'untimed'} : [{duration: 20, syncedLyrics:'[00:02]Fixture'}]});
+  assert.equal((await fetchLyrics('Song','Artist',20000,get))[0].ms, 2000);
+  const controller = new AbortController();
+  await assert.rejects(fetchLyrics('Song','Artist',20000,async () => {
+    controller.abort();
+    return {status:404};
+  }, controller.signal), {name:'AbortError'});
+});
