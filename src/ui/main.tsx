@@ -154,7 +154,7 @@ function App({ initial }: { initial: GlowState }) {
                 const { title, artist, album, apple } = state.song;
                 glow.retryLyrics(JSON.stringify([title, artist, album, apple]));
               }}>{t('Try again','Újrapróbálás')}</button>}
-            {albumAvailable && <button className="album-toggle" aria-pressed={showingAlbum}
+            {albumAvailable && <button id="album-preview-toggle" className="album-toggle" aria-pressed={showingAlbum}
               onClick={() => setAlbumPreview(!albumPreview)}>{showingAlbum ? t('Style preview','Stílus előnézete') : t('Album preview','Album előnézete')}</button>}
             <button onClick={() => glow.toggleHidden()} aria-pressed={!state.hidden}>
               {state.hidden ? t('Show lyrics','Felirat bekapcsolása') : t('Hide lyrics','Felirat elrejtése')}

@@ -408,10 +408,10 @@ async function inspectBigScreen() {
   await expectView(preview, "() => document.querySelector('#retry-lyrics')?.textContent === 'Újrapróbálás'", 'Hungarian retry');
   trace('lyrics retry states verified');
   preview.send('state', artwork);
-  await expectView(preview, "() => !!document.querySelector('.album-toggle') && !!document.querySelector('#hero .lineBox')", 'album preview choice');
-  await preview.executeJavaScript("document.querySelector('.album-toggle').click(); true");
+  await expectView(preview, "() => !!document.querySelector('#album-preview-toggle') && !!document.querySelector('#hero .lineBox')", 'album preview choice');
+  await preview.executeJavaScript("document.querySelector('#album-preview-toggle').click(); true");
   await expectView(preview, "() => document.querySelector('#hero .artwork-only h1')?.textContent === 'No lyrics fixture'", 'album preview');
-  await preview.executeJavaScript("document.querySelector('.album-toggle').click(); true");
+  await preview.executeJavaScript("document.querySelector('#album-preview-toggle').click(); true");
   await expectView(preview, "() => !!document.querySelector('#hero .lineBox') && !document.querySelector('#hero .artwork-only')", 'style preview restored');
   page.send('state', {...artwork, settings: {...artwork.settings, coverOnly: false}});
   await expectView(page, "() => !document.querySelector('.artwork-only') && !document.querySelector('#c').hidden", 'artwork fallback disabled');
