@@ -354,3 +354,24 @@ test('unchanged paused helper reports do not repeatedly notify the renderers', a
   assert.equal(changes, settled + 1);
   assert.equal(p.now(Date.now() + 3000), 200);
 });
+
+test('message history keeps original word indices through gaps and backward seeks', () => {
+  const vm = require('node:vm');
+  const scope = { CORE: core, ENGINE: { canvas: () => ({}) } };
+  vm.runInNewContext(require('node:fs').readFileSync(require.resolve('../src/renderer/chat.js'), 'utf8'), scope);
+  const lines = core.parseLrc('[00:01]a <00:01.08>b <00:01.92>c\n[00:03]\n[00:04]next');
+  const snap = now => scope.CHAT.snapshot('Fixture', lines, false, now, 4300);
+  assert.equal(snap(4200).list[0].source, 2);
+  assert.equal(snap(4200).list[0].end, 4300);
+  assert.equal(snap(1100).list[0].end, 3000);
+  assert.equal(snap(1100).list[1].source, 2);
+  for (const now of [1920, 1079, 1080, 1919, 1000]) {
+    const { source } = snap(now).list[0];
+    const word = core.cueProgress(lines, source, now, 4300).findIndex(p => p < 1);
+    assert.equal(word, core.lyricAt(lines, now, 4300).word);
+    assert.equal(word, now < 1080 ? 0 : now < 1920 ? 1 : 2);
+  }
+  const many = Array.from({length: 12000}, (_, ms) => ({ms, text: 'sample'}));
+  assert.equal(scope.CHAT.snapshot('', many, true, 11000).list.length, 7);
+  assert.equal(scope.CHAT.snapshot('', many, true, 0).list.length, 2);
+});

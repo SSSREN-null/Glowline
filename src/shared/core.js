@@ -117,17 +117,8 @@ function lineAt(lines, now) {
 }
 
 function lyricAt(lines, now, end) {
-  const line = lineAt(lines, now);
-  if (line < 0) return { line, word: 0 };
-  const { text, ms } = lines[line];
-  const { offsets, lengths } = wordTiming(text, ms, cueEnd(lines, line, end));
-  let left = 0, right = Math.max(0, lengths.length - 1);
-  while (left < right) {
-    const mid = (left + right) >>> 1;
-    if ((now - ms - offsets[mid]) / lengths[mid] < 1) right = mid;
-    else left = mid + 1;
-  }
-  return { line, word: left };
+  const { line, word } = screenCue(lines, now, end, false, false);
+  return { line, word };
 }
 
 // The render clock revisits one phrase many times. Keep precisely one timing
@@ -293,7 +284,7 @@ function bubbleTyping(lines, line, now, playing) {
 let recentCue;
 function screenOffsets(lines, line, end) {
   const cue = lines[line], stop = cueEnd(lines, line, end);
-  if (recentCue?.cue === cue && recentCue.stop === stop && recentCue.text === cue.text)
+  if (recentCue?.cue === cue && recentCue.start === cue.ms && recentCue.onsets === cue.onsets && recentCue.stop === stop && recentCue.text === cue.text)
     return recentCue.offsets;
   const exact = cue.onsets;
   if (exact?.length && cue.ms + exact[exact.length - 1] < stop) return exact;
@@ -315,7 +306,7 @@ function screenOffsets(lines, line, end) {
     }
   }
   const { offsets } = wordTiming(cue.text, cue.ms, until);
-  recentCue = { cue, stop, text: cue.text, offsets };
+  recentCue = { cue, start: cue.ms, onsets: cue.onsets, stop, text: cue.text, offsets };
   return offsets;
 }
 

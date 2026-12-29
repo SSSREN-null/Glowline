@@ -72,7 +72,13 @@ function useWord(state: GlowState, demo: boolean) {
       setAt(old => old.line === next.line && old.word === next.word && old.typing === next.typing && old.wordMs === next.wordMs ? old : next);
       if (!state.playing || (!demo && duration > 0 && position >= duration)) return;
       const cap = meter.current ? (state.settings.eco ? 120 : 70) : 500;
-      const wait = Math.min(cap, next.delay / speed);
+      // A negative clock correction slows the first second after a sample.
+      // Wake on the corrected boundary, including across the end of the ramp.
+      const ramp = demo ? 0 : Math.max(0, 1000 - since);
+      const effective = speed + (demo ? 0 : state.correction / 1000);
+      const until = next.delay <= ramp * effective ? next.delay / effective
+        : ramp + (next.delay - ramp * effective) / speed;
+      const wait = Math.min(cap, until);
       timer = window.setTimeout(tick, Math.max(4, Math.ceil(wait)));
     };
     tick();

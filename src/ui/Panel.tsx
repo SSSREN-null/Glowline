@@ -81,7 +81,7 @@ export function Panel({ settings: s, hidden, displays, set }: Props) {
         onChange={e => set({ shift: Number(e.target.value) })} />
       <div className="row">
         <button onClick={() => set({ shift: s.shift - 100 })}>{t('− Earlier', 'Előbb −')}</button>
-        <button title={t('Reset timing','Időzítés visszaállítása')} onClick={() => set({ shift: 0 })}>{`${s.shift >= 0 ? '+' : ''}${(s.shift / 1000).toFixed(1)} s`}</button>
+        <button title={t('Reset timing','Időzítés visszaállítása')} onClick={() => set({ shift: 0 })}>{`${s.shift >= 0 ? '+' : ''}${(s.shift / 1000).toFixed(2)} s`}</button>
         <button onClick={() => set({ shift: s.shift + 100 })}>{t('Later +', 'Később +')}</button>
       </div>
 

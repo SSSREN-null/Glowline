@@ -53,7 +53,7 @@ class Scene {
     }
     if (song && s.style === 36) {
       this.chat.render(ctx, width, height, s, faces, input.now, fade,
-        g.CHAT.snapshot(input.track, input.lines, s.showNext, input.now));
+        g.CHAT.snapshot(input.track, input.lines, s.showNext, input.now, input.duration > 0 ? input.duration - s.shift : 0));
       return;
     }
     const size = song ? s.size : Math.floor((s.size * 3) / 5);

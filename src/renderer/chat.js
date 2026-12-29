@@ -2,7 +2,7 @@
 (function (g) {
 const E = g.ENGINE;
 const { WHITE, css, mix, rainbow, easeOut, roundRect, paint, leftOf } = E;
-const { clamp, accent, wordProgress } = g.CORE;
+const { clamp, accent, cueProgress } = g.CORE;
 const BLUE = 0x087dfa;
 
 function bubble(ctx, x, y, w, h, right, tail, a, r, blue) {
@@ -34,16 +34,19 @@ function sample(ctx, line, progress, base) {
 function message(text, time, end, index, face, weight, sz, room, maxH) {
   for (;;) {
     const width = (t) => Math.ceil(E.measure(face, sz, weight, t).width);
-    const pieces = [];
+    const pieces = [], owners = [];
+    let tokenIndex = 0;
     for (const token of text.split(/\s+/).filter(Boolean)) {
       let part = '';
       for (const ch of token) {
         if (part && width(part + ch) > room) {
           pieces.push(part);
+          owners.push(tokenIndex);
           part = ch;
         } else part += ch;
       }
-      if (part) pieces.push(part);
+      if (part) { pieces.push(part); owners.push(tokenIndex); }
+      tokenIndex++;
     }
     const lineH = Math.ceil(Math.max((sz * 5) / 4, sz * 1.3));
     const rows = [];
@@ -65,19 +68,35 @@ function message(text, time, end, index, face, weight, sz, room, maxH) {
     }
     if ((max <= room && y + lineH <= maxH) || sz <= 10) {
       const words = pieces.map((t, i) => Object.assign(E.sprite(face, sz, weight, t), { x: cols[i] }));
-      return { words, rows, timed: pieces.join(' '), width: max + (sz * 3) / 2,
+      return { words, rows, owners, width: max + (sz * 3) / 2,
         height: Math.min(y + lineH, maxH) + (sz * 3) / 4, sz, text, time, end, index };
     }
     sz = Math.max(10, Math.floor((sz * 9) / 10));
   }
 }
 
-function snapshot(title, lines, showNext, now) {
-  const filled = lines.map((l, j) => ({ ...l, end: lines[j + 1]?.ms ?? l.ms + 4000 })).filter((l) => l.text.trim())
-    .map((l, index) => ({ ...l, index }));
-  const n = filled.filter((l) => l.ms <= now).length;
-  // One future bubble is prepared outside the visible history.
-  return { title, list: filled.slice(Math.max(0, n - (showNext ? 6 : 1)), n + 1) };
+// Cache only the non-empty indices. Keep original cue boundaries and
+// word timestamps even when a blank line separates two messages.
+const messageIndices = new WeakMap();
+function snapshot(title, lines, showNext, now, end = 0) {
+  let indices = messageIndices.get(lines);
+  if (!indices) {
+    indices = [];
+    lines.forEach((cue, i) => { if (cue.text.trim()) indices.push(i); });
+    messageIndices.set(lines, indices);
+  }
+  let lo = 0, hi = indices.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (lines[indices[mid]].ms <= now) lo = mid + 1;
+    else hi = mid;
+  }
+  const list = [];
+  for (let index = Math.max(0, lo - (showNext ? 6 : 1)); index <= lo && index < indices.length; index++) {
+    const source = indices[index];
+    list.push({ ...lines[source], index, source, end: g.CORE.cueEnd(lines, source, end) });
+  }
+  return { title, list, lines, end };
 }
 
 const map = E.canvas(1, 1);
@@ -141,7 +160,7 @@ class Chat {
     this.caption = null;
   }
 
-  render(ctx, w, h, s, faces, now, fade, { title, list }) {
+  render(ctx, w, h, s, faces, now, fade, { title, list, lines, end }) {
     let blue = BLUE;
     if (s.themed) blue = mix(accent(s) === 0 ? rainbow(now / 9000) : accent(s), 0x080d29, 0.27);
     const unit = Math.floor(Math.max(12, Math.min((s.size * 3) / 4, h / 10, w / 15)));
@@ -233,7 +252,9 @@ class Chat {
         route(ctx, x, y, bw, mapH, a, clamp((now - m.time) / 2400, 0, 1));
         drawCaption(x + (size * 3) / 4 + this.caption.width / 2, bottom - footer, a * 0.74, 0xd4d4dc);
       }
-      const progress = wordProgress(m.timed, m.time, m.end, now + 55);
+      const source = list.find(l => l.index === m.index).source;
+      const timed = cueProgress(lines, source, now, end);
+      const progress = m.owners.map(i => timed[i] ?? 1);
       let at = 0;
       while (at < progress.length && progress[at] >= 1) at++;
       at = Math.min(at, m.rows.length - 1);
@@ -242,7 +263,7 @@ class Chat {
       const offset = scrolls ? Math.max(0, (m.rows[at] || 0) + (size * 3) / 2 - tall) : 0;
       m.words.forEach((word, pos) => {
         const p = progress[pos] || 0;
-        const current = pos === at;
+        const current = m.owners[pos] === m.owners[at];
         const row = m.rows[pos] - offset;
         if (row < 0 || row + word.text.height > m.height) return;
         let t = 0;
