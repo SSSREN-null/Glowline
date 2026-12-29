@@ -18,6 +18,7 @@ function App({ initial }: { initial: GlowState }) {
   const [state, setState] = useState(initial);
   const [query, setQuery] = useState('');
   const [starred, setStarred] = useState(false);
+  const [albumPreview, setAlbumPreview] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState(0);
@@ -30,7 +31,7 @@ function App({ initial }: { initial: GlowState }) {
   const t = (en: string, hu: string) => tr(s.english, en, hu);
   // Without a song the big screen preview shows sample lines.
   const sampleStart = useMemo(() => Date.now(), [s.big, s.bigStyle, s.english, !!state.lines.length]);
-  const sample = { ...state, lines: demo(s.english), position: 0, correction: 0, updatedAt: sampleStart, playing: true };
+  const sample = { ...state, lines: demo(s.english), position: 0, screenPosition: 0, playbackRate: 1, correction: 0, updatedAt: sampleStart, playing: true };
   const ids = useMemo(() => CORE.gallery(filter, s.favorites).filter(i =>
     !query || CORE.styleMatches(query, [DATA.STYLES[i], word(true, DATA.STYLES[i]), DATA.KINDS[i], word(true, DATA.KINDS[i]), String(i + 1).padStart(2,'0')])
   ), [query, filter, s.favorites]);
@@ -40,15 +41,20 @@ function App({ initial }: { initial: GlowState }) {
   const favoriteBig = Boolean(s.bigFavorites & (1 << s.bigStyle));
   const result = s.big ? screens : ids;
   const live = state.lines.length > 0;
+  const albumAvailable = !live && s.big && s.coverOnly && !state.captionOnly && Boolean(state.song.title);
+  const showingAlbum = albumAvailable && albumPreview;
   const syncLabel = !live ? (state.kind === 'loading' ? t('Finding lyrics…','Dalszöveg keresése…') :
     state.kind === 'none' || state.kind === 'error' ? t('No timed lyrics · Demo','Nincs időzített szöveg · Minta') :
     t('Demo','Minta')) : state.lines.some(l => l.onsets?.length) ? t('Word timing','Szóidőzítés') : t('Line timing','Soridőzítés');
   const loadLyrics = async (file?: File) => {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith('.lrc') || file.size > 2_000_000) { setHint(false); return; }
-    try { setHint(await glow.lrc(await file.text())); } catch { setHint(false); }
+    const song = latest.current.song;
+    const trackKey = JSON.stringify([song.title, song.artist, song.album, song.apple]);
+    try { setHint(await glow.lrc(await file.text(), trackKey)); } catch { setHint(false); }
   };
-  useEffect(() => { setQuery(''); }, [s.big]);
+  useEffect(() => { setQuery(''); setAlbumPreview(false); }, [s.big]);
+  useEffect(() => { if (!albumAvailable) setAlbumPreview(false); }, [albumAvailable]);
   useEffect(() => { setHint(null); }, [state.track]);
   useEffect(() => {
     if (hint === null) return;
@@ -141,14 +147,16 @@ function App({ initial }: { initial: GlowState }) {
           <div className="preview-head">
             <strong>{s.big ? t('Big screen','Nagy képernyő') : t('Windowed','Ablakos')} <span> / </span>
               {s.big ? BIG.NAMES[s.bigStyle][s.english ? 0 : 1] : word(s.english, DATA.STYLES[s.style])}</strong>
-            <small data-live={live}>{syncLabel}</small>
+            <small data-live={live}>{showingAlbum ? t('Album view','Album nézet') : syncLabel}</small>
+            {albumAvailable && <button className="album-toggle" aria-pressed={showingAlbum}
+              onClick={() => setAlbumPreview(!albumPreview)}>{showingAlbum ? t('Style preview','Stílus előnézete') : t('Album preview','Album előnézete')}</button>}
             <button onClick={() => glow.toggleHidden()} aria-pressed={!state.hidden}>
               {state.hidden ? t('Show lyrics','Felirat bekapcsolása') : t('Hide lyrics','Felirat elrejtése')}
             </button>
           </div>
           <div id="hero" className={s.big ? "wide" : ""}>
             <canvas ref={preview} id="preview" />
-            {s.big && <BigView state={state.lines.length ? state : sample} demo={!state.lines.length} />}
+            {s.big && <BigView state={live || showingAlbum ? state : sample} demo={!live && !showingAlbum} />}
             <button className="step" id="prev" disabled={!result.length} aria-label={t('Previous style','Előző stílus')} onClick={() => step(-1)}>‹</button>
             <button className="step" id="next" disabled={!result.length} aria-label={t('Next style','Következő stílus')} onClick={() => step(1)}>›</button>
             {!s.big && <AnimatePresence mode="wait">
@@ -192,7 +200,7 @@ function App({ initial }: { initial: GlowState }) {
             <button onClick={() => { setQuery(''); setStarred(false); setFilter(0); }}>{t('Show all styles','Összes stílus')}</button>
           </div>}
         </motion.section>
-        <Panel settings={s} hidden={state.hidden} set={set} />
+        <Panel settings={s} hidden={state.hidden} displays={state.displays ?? []} set={set} />
       </main>
     </MotionConfig>
   );

@@ -66,11 +66,11 @@ function useWord(state: GlowState, demo: boolean) {
     const tick = () => {
       const since = state.playing ? Math.max(0, Date.now() - state.updatedAt) : 0;
       const position = demo ? since % Math.max(1, duration)
-        : Math.max(0, origin + since * speed);
+        : CORE.playbackPosition(state, Date.now());
       if (meter.current) meter.current.style.transform = 'scaleX(' + (duration ? Math.min(1, position / duration) : 0) + ')';
       const next = CORE.screenCue(state.lines, position - shift, end, chat, state.playing);
       setAt(old => old.line === next.line && old.word === next.word && old.typing === next.typing && old.wordMs === next.wordMs ? old : next);
-      if (!state.playing) return;
+      if (!state.playing || (!demo && duration > 0 && position >= duration)) return;
       const cap = meter.current ? (state.settings.eco ? 120 : 70) : 500;
       const wait = Math.min(cap, next.delay / speed);
       timer = window.setTimeout(tick, Math.max(4, Math.ceil(wait)));
@@ -129,7 +129,39 @@ export function BigView({ state, demo = false }: { state: GlowState; demo?: bool
   // can blend into the next sleeve, while all timed words reset immediately.
   return <div className="album-light" data-contrast={state.settings.background} data-blend={state.playing && !state.settings.eco}
     style={{ '--gl-primary': art.colors[0], '--gl-secondary': art.colors[1], '--gl-third': art.colors[2] } as React.CSSProperties}>
-    <Screen art={art} key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />
+    {!demo && !state.lines.length ? <ArtworkScreen state={state} art={art} /> : <Screen art={art} key={JSON.stringify([state.song?.title, state.song?.artist, state.song?.album, state.song?.apple, state.settings.bigStyle, demo])} state={state} demo={demo} />}
+  </div>;
+}
+
+
+function ArtworkScreen({ state, art }: { state: GlowState; art: ReturnType<typeof useArt> }) {
+  const { meter } = useWord(state, false);
+  const { song, settings: s } = state;
+  const t = (en: string, hu: string) => s.english ? en : hu;
+  const status = state.kind === 'loading' ? t('Finding timed lyrics…', 'Időzített dalszöveg keresése…') :
+    state.kind === 'error' ? t('Lyrics unavailable', 'A dalszöveg nem érhető el') :
+    t('No timed lyrics for this track', 'Ehhez a dalhoz nincs időzített szöveg');
+  return <div className={'big artwork-only' + (s.eco ? ' eco' : '') + (!state.playing ? ' paused' : '')}
+    style={{ opacity: s.opacity / 100 }}>
+    <div className="artwork-wash" aria-hidden="true" />
+    <motion.div className="artwork-grid" key={JSON.stringify([song.title, song.artist, song.album, song.apple])}
+      initial={s.eco ? false : { opacity: 0, y: 12, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: s.eco ? 0 : .38, ease: [.22, 1, .36, 1] }}>
+      <div className="artwork-sleeve">
+        <AnimatePresence initial={false}>
+          {art.url ? <motion.img key={art.url.startsWith('data:image') ? song.artKey || 'thumb' : 'cover'} src={art.url} alt="" draggable={false}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: s.eco ? 0 : .3 }} />
+            : <span aria-hidden="true">♪</span>}
+        </AnimatePresence>
+      </div>
+      <div className="artwork-meta">
+        <div className="artwork-service"><i />{song.apple ? 'Apple Music' : 'Spotify'} · {state.playing ? t('Now playing','Most szól') : t('Paused','Szünet')}</div>
+        <h1>{song.title}</h1>
+        <p>{song.artist || song.album}</p>
+        {state.duration > 0 && <div className="artwork-rail"><div ref={meter} /></div>}
+        <div className="artwork-status" role="status">{status}</div>
+      </div>
+    </motion.div>
   </div>;
 }
 

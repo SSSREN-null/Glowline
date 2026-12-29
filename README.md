@@ -10,7 +10,9 @@ Built with Electron, React, TypeScript and Framer Motion.
 - **Big screen mode:** 21 full screen animated styles (Spotlight, Poster, Vinyl, Stream, Aurora, Emoji, Typewriter, Cascade, Warp, Glitch, Bubbles, Cinema, Eclipse, Synthwave, Editorial, Duet, Prism, Polaroid, Kinetic stack, Spectrum, Minimal).
 - Background colors blended from the album cover, and a beat reaction.
 - Emojis picked from the words of the lyrics (Emoji and Bubbles styles).
-- Local timed `.lrc` files: drop one onto the settings window.
+- Local timed `.lrc` files: open one in the settings window or drag it in. Enhanced LRC word timestamps work in the desktop karaoke and big screen.
+- Select the display for the overlay. If that monitor is disconnected, Glowline uses the primary display until it returns.
+- Big screen shows the cover and track information when timed lyrics are missing. This is optional in settings.
 - English and Hungarian interface.
 
 ## Download
@@ -53,8 +55,8 @@ Checks: `npm test` and `npm run typecheck`.
 ## Troubleshooting
 
 - **No lyrics:** the song may have no timed lyrics on LRCLIB. Drop your own `.lrc` file onto the settings window.
-- **Lyrics are early or late:** adjust the timing in the settings. Word highlighting is estimated from line timing.
-- **Big screen covers everything:** press `Ctrl+Alt+Shift+F`. It uses the main display only.
+- **Lyrics are early or late:** adjust the timing in the settings. Word highlighting uses embedded word timestamps when present, or estimates from line timing.
+- **Big screen covers everything:** press `Ctrl+Alt+Shift+F`. Choose the overlay monitor using the display selector in settings.
 
 ## Project layout
 

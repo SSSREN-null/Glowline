@@ -10,7 +10,7 @@ function App() {
     glow.onState(setState);
     glow.state().then((first) => setState((old) => old ?? first));
   }, []);
-  const on = state && !state.hidden && state.settings.big && state.lines.length > 0;
+  const on = state && !state.hidden && CORE.isBigScreen(state);
   return (
     <MotionConfig reducedMotion="user">
       <AnimatePresence>

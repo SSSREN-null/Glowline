@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion';
 import { hex, tr } from './text';
 
-interface Props { settings: Settings; hidden: boolean; set(patch: Partial<Settings>): void }
+interface Props { settings: Settings; hidden: boolean; displays: NonNullable<GlowState['displays']>; set(patch: Partial<Settings>): void }
 
-export function Panel({ settings: s, hidden, set }: Props) {
+export function Panel({ settings: s, hidden, displays, set }: Props) {
   const t = (en: string, hu: string) => tr(s.english, en, hu);
 
   const chat = s.big ? s.bigStyle === 10 : s.style === 36;
@@ -36,6 +36,18 @@ export function Panel({ settings: s, hidden, set }: Props) {
         <button className={s.big ? '' : 'on'} onClick={() => set({ big: false })}>{t('Windowed', 'Ablakos')}</button>
         <button className={s.big ? 'on' : ''} onClick={() => set({ big: true })}>{t('Big screen', 'Nagy képernyő')}</button>
       </div>
+      {displays.length > 1 || s.displayId !== 0 ? <div className="display-choice">
+        <label htmlFor="display-target">{t('Lyrics display', 'Felirat kijelzője')}</label>
+        <select id="display-target" value={s.displayId} onChange={e => set({ displayId: Number(e.target.value) })}>
+          <option value={0}>{t('Primary display · Automatic', 'Elsődleges kijelző · Automatikus')}</option>
+          {displays.filter(d => d.id !== 0).map((d, i) => <option key={d.id} value={d.id}>
+            {d.label || t('Display', 'Kijelző') + ' ' + (i + 1)} · {d.width}×{d.height}{d.primary ? ' · ' + t('Primary', 'Elsődleges') : ''}
+          </option>)}
+          {!!s.displayId && !displays.some(d => d.id === s.displayId) && <option value={s.displayId}>
+            {t('Disconnected · Using primary', 'Leválasztva · Elsődleges aktív')}
+          </option>}
+        </select>
+      </div> : null}
       {s.big && <><h2>{t('Big screen style', 'Nagy képernyős stílus')}</h2>
       <select className="screen-select" aria-label={t('Big screen style','Nagy képernyős stílus')} value={s.bigStyle}
         onChange={e => set({ bigStyle: Number(e.target.value), big: true })}>
@@ -49,6 +61,7 @@ export function Panel({ settings: s, hidden, set }: Props) {
         (s.big ? s.bigStyle === 10 : s.style === 36) ? t('Message history', 'Korábbi üzenetek') : t('Previous and next line', 'Előző és következő sor'),
         s.showNext, () => set({ showNext: !s.showNext }),
       )}
+      {s.big && toggle(t('Show album when lyrics are missing', 'Albumborító, ha nincs dalszöveg'), s.coverOnly, () => set({ coverOnly: !s.coverOnly }))}
       {toggle(t('Dark background', 'Sötét háttér a szöveg mögött'), s.background, () => set({ background: !s.background }))}
       {toggle(t('Light pulse on the beat', 'Zene ritmusára reagáló fény'), s.beat, () => set({ beat: !s.beat }))}
       {toggle(t('Eco mode · about 30 FPS', 'Takarékos mód · kb. 30 FPS'), s.eco, () => set({ eco: !s.eco }))}
@@ -63,6 +76,9 @@ export function Panel({ settings: s, hidden, set }: Props) {
 
       <h2>{t('Position and timing', 'Hely és időzítés')}</h2>
       {!s.big && choices([t('Top', 'Fent'), t('Middle', 'Középen'), t('Bottom', 'Lent')], 'place')}
+      <label htmlFor="timing-shift">{t('Fine timing adjustment', 'Finom időzítés')}<span>{s.shift >= 0 ? '+' : ''}{s.shift} ms</span></label>
+      <input id="timing-shift" type="range" min={-10000} max={10000} step={50} value={s.shift}
+        onChange={e => set({ shift: Number(e.target.value) })} />
       <div className="row">
         <button onClick={() => set({ shift: s.shift - 100 })}>{t('− Earlier', 'Előbb −')}</button>
         <button title={t('Reset timing','Időzítés visszaállítása')} onClick={() => set({ shift: 0 })}>{`${s.shift >= 0 ? '+' : ''}${(s.shift / 1000).toFixed(1)} s`}</button>

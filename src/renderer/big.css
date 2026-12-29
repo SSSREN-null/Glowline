@@ -516,3 +516,31 @@
 .album-light[data-contrast=true] .k6 .lineBox .line { background:#fff9edeb; border-radius:.2em }
 .album-light[data-contrast=true] .k10 .chat { background:linear-gradient(transparent,#07071687); border-radius:3cqh }
 .album-light[data-contrast=true] .duet .phrase p { box-shadow:0 0 0 .12em #050611ae }
+
+/* Full-screen now-playing fallback while lyrics load or are unavailable. */
+.big.artwork-only { isolation:isolate; display:grid; place-items:center; font-family:"Segoe UI",system-ui,sans-serif; text-align:left }
+.artwork-wash { position:absolute; inset:-12%; z-index:-1; background:radial-gradient(ellipse at 20% 28%,var(--art),transparent 52%),radial-gradient(ellipse at 82% 86%,var(--b),transparent 60%); opacity:.52; animation:artwork-drift 16s ease-in-out infinite alternate }
+@keyframes artwork-drift { from { transform:scale(1) translate(-2%,1%) } to { transform:scale(1.16) translate(3%,-2%) } }
+.artwork-grid { width:min(86cqw,136cqh); display:grid; grid-template-columns:minmax(0, .85fr) minmax(0,1.15fr); align-items:center; gap:5cqw; padding:4cqh 0 }
+.artwork-sleeve { aspect-ratio:1; position:relative; border-radius:4%; overflow:hidden; background:linear-gradient(145deg,var(--art),#090914 82%); border:1px solid #ffffff24; box-shadow:0 4cqh 12cqh #0007 }
+.artwork-sleeve img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover }
+.artwork-sleeve span { position:absolute; inset:0; display:grid; place-items:center; font-size:min(23cqh,20cqw); color:#ffffffb5 }
+.artwork-meta { min-width:0; color:white; text-shadow:0 .2cqh 1.8cqh #0009 }
+.artwork-service { display:flex; align-items:center; gap:.65em; color:#e4e6f4; font-weight:650; font-size:clamp(10px,min(2.3cqw,2.4cqh),28px) }
+.artwork-service i { width:.58em; height:.58em; border-radius:50%; background:#82e7b5; box-shadow:0 0 .8em #82e7b5a0 }
+.artwork-only.paused .artwork-service i { background:#eee2b8; box-shadow:none }
+.artwork-meta h1 { font-size:clamp(14px,min(5.5cqw,8cqh),96px); line-height:1.04; letter-spacing:-.045em; overflow-wrap:anywhere; margin:.24em 0; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.artwork-meta p { font-size:clamp(11px,min(3cqw,4cqh),44px); font-weight:500; margin:0; opacity:.82; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.artwork-rail { height:max(2px,.4cqh); border-radius:10px; background:#ffffff31; overflow:hidden; margin:4cqh 0 2cqh }
+.artwork-rail>div { height:100%; background:#fff; transform-origin:left; transform:scaleX(0); transition:transform .1s linear }
+.artwork-status { color:#eeeaf6; font-size:clamp(9px,min(1.9cqw,2.35cqh),24px); opacity:.72; margin-top:1.4em }
+.artwork-only.paused .artwork-wash { animation-play-state:paused }
+.artwork-only.eco .artwork-wash { animation:none }
+@container (aspect-ratio < 1/1) {
+  .artwork-grid { width:80cqw; display:flex; flex-direction:column; gap:4cqh; align-items:stretch; text-align:center }
+  .artwork-sleeve { width:min(65cqw,43cqh); align-self:center }
+  .artwork-service { justify-content:center }
+  .artwork-meta h1 { font-size:clamp(14px,7cqw,72px) }
+  .artwork-meta p { font-size:clamp(11px,4cqw,36px) }
+}
+@media (prefers-reduced-motion:reduce) { .artwork-only .artwork-wash { animation:none } }

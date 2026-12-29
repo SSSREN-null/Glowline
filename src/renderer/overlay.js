@@ -1,24 +1,32 @@
-// Draws the desktop lyrics.
+// Draws the desktop lyrics only while the canvas is actually needed.
 const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 let scene = new SCENE.Scene();
 let state = null;
-let level = 0;
-let drawn = 0;
+let level = 0, sampled = 0;
+let drawn = 0, pending = 0, ready = false;
 
-function frame(at) {
-  requestAnimationFrame(frame);
-  if (!state || state.hidden) return;
-  // React owns the complete surface in big mode. Never resize or erase a second
-  // full-display canvas on each animation frame.
-  const big = state.settings.big && state.lines.length > 0;
+function wake() {
+  if (!ready || !state) return;
+  const big = CORE.isBigScreen(state);
   if (canvas.hidden !== big) {
     canvas.hidden = big;
     canvas.style.display = big ? 'none' : 'block';
     if (big) canvas.width = canvas.height = 1;
     drawn = 0;
   }
-  if (big) return;
+  if (state.hidden || big) {
+    if (pending) cancelAnimationFrame(pending);
+    pending = 0;
+    return;
+  }
+  if (!pending) pending = requestAnimationFrame(frame);
+}
+
+function frame(at) {
+  pending = 0;
+  if (!state || state.hidden || CORE.isBigScreen(state)) return;
+  pending = requestAnimationFrame(frame);
   const wait = !state.playing || !state.lines.length ? 80 : state.settings.eco ? 32 : 0;
   if (at - drawn < wait) return;
   drawn = at;
@@ -30,13 +38,15 @@ function frame(at) {
   }
   canvas.style.opacity = state.settings.opacity / 100;
   const now = CORE.playbackPosition(state, Date.now()) - state.settings.shift;
-  scene.frame(ctx, width, height, { ...state, now, level });
+  scene.frame(ctx, width, height, { ...state, now, level: at - sampled < 450 ? level : 0 });
 }
 
-glow.onState((next) => { state = next; });
-glow.onLevel((value) => { level = value; });
-Promise.allSettled([...document.fonts].map((f) => f.load())).then(async () => {
+glow.onState(next => { state = next; wake(); });
+glow.onLevel(value => { level = value; sampled = performance.now(); });
+Promise.allSettled([...document.fonts].map(f => f.load())).then(async () => {
   scene = new SCENE.Scene();
-  state = state || await glow.state();
-  requestAnimationFrame(frame);
+  const first = state || await glow.state();
+  state ??= first;
+  ready = true;
+  wake();
 });

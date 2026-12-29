@@ -6,6 +6,7 @@ const path = require('path');
 const readline = require('readline');
 const core = require('../shared/core');
 const DATA = require('../shared/data');
+const BIG_STYLES = Array.from({ length: 21 }, (_, i) => i);
 const { Player } = require('./player');
 
 app.setName('Glowline');
@@ -26,9 +27,9 @@ let quitting = false;
 let saveTimer = null;
 const helpers = new Map();
 const portraits = new Map();
-let portraitFor = '';
+let portraitFor = null;
 
-const player = new Player({ onChange: () => { broadcast(); lookupPortrait(); syncMeter(); }, getShift: () => settings.shift });
+const player = new Player({ onChange: () => { placeOverlay(); broadcast(); lookupPortrait(); syncMeter(); }, getShift: () => settings.shift });
 
 const powershell = (script, extra = {}) => spawn('powershell.exe',
   ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', resource('helpers', script)],
@@ -45,6 +46,7 @@ function keepRunning(script, onLine) {
   const restart = () => {
     if (helpers.get(script) !== child) return;
     helpers.delete(script);
+    if (script === 'media.ps1' && !quitting) player.update('fail');
     if (!quitting) setTimeout(() => script === "meter.ps1" ? syncMeter() : keepRunning(script, onLine), 8000);
   };
   child.on('error', restart);
@@ -59,12 +61,14 @@ function stopHelper(script) {
 function sendPulse(line) {
   const peak = Number(line);
   const value = Number.isFinite(peak) ? Math.min(1, Math.max(0, peak)) : 0;
-  overlay?.webContents.send('level', value);
+  if (overlay && !overlay.isDestroyed() && overlay.isVisible() && !hidden) overlay.webContents.send('level', value);
   if (menu?.isVisible() && !menu.isMinimized()) menu.webContents.send('level', value);
 }
 
 function syncMeter() {
-  const wanted = settings.beat && player.playing && !hidden && player.lines.length > 0;
+  if (quitting) return;
+  const visible = !hidden || (menu?.isVisible() && !menu.isMinimized());
+  const wanted = settings.beat && player.playing && visible && player.lines.length > 0;
   if (wanted) keepRunning('meter.ps1', sendPulse);
   else {
     stopHelper('meter.ps1');
@@ -81,21 +85,25 @@ function lookupPortrait() {
     if (hit.portrait) { s.portrait = hit.portrait; broadcast(); }
     return;
   }
-  if (portraitFor === key) return;
-  portraitFor = key;
+  if (portraitFor?.key === key) return;
+  const request = { key };
+  portraitFor = request;
   setTimeout(() => {
-    if (portraitFor !== key || player.song.title !== s.title) { portraitFor = ''; return; }
+    if (portraitFor !== request || player.song !== s || quitting) {
+      if (portraitFor === request) portraitFor = null;
+      return;
+    }
     let out = '';
     const child = powershell('artist.ps1', { env: { ...process.env, GLOW_TITLE: s.title, GLOW_ARTIST: s.artist } });
     child.stdout.on('data', (d) => { out += d; });
-    child.on('error', () => { portraitFor = ''; });
+    child.on('error', () => { if (portraitFor === request) portraitFor = null; });
     child.on('close', () => {
       const [id, pixels] = out.trim().split('|');
       const portrait = /^[A-Za-z0-9]{22}$/.test(id) && core.artSide(pixels) === 256 ? { id, pixels } : null;
       portraits.set(key, { portrait, until: Date.now() + (portrait ? 3600000 : 180000) });
       if (portraits.size > 32) portraits.delete(portraits.keys().next().value);
-      portraitFor = '';
-      if (portrait && player.song.title === s.title && player.song.artist === s.artist) {
+      if (portraitFor === request) portraitFor = null;
+      if (portrait && player.song === s && !quitting) {
         player.song.portrait = portrait;
         broadcast();
       }
@@ -118,35 +126,28 @@ function statusText() {
   }
 }
 
+const describeDisplays = () => {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map(d => ({ id: d.id, label: d.label || '',
+    width: d.size.width, height: d.size.height, primary: d.id === primary }));
+};
 const snapshot = () => ({
-  settings, hidden, song: player.song, track: player.track, lines: player.lines, local: player.local,
+  displays: describeDisplays(), settings, hidden, song: player.song, track: player.track, lines: player.lines, local: player.local,
   status: statusText(), kind: player.status, position: player.position, correction: player.correction,
   screenPosition: player.screenPosition, playbackRate: player.playbackRate,
   updatedAt: player.updatedAt, duration: player.duration, playing: player.playing, captionOnly: player.captionOnly,
 });
 function broadcast() {
   const state = snapshot();
-  for (const win of [overlay, menu]) win?.webContents.send('state', state);
+  for (const win of [overlay, menu]) if (win && !win.isDestroyed()) win.webContents.send('state', state);
 }
 
 /** The strip of the screen the lyrics live in (sizes are in physical pixels, like in v25). */
 function placeOverlay() {
-  if (!overlay) return;
-  const display = screen.getPrimaryDisplay();
-  const big = settings.big && player.lines.length > 0;
-  const area = big ? display.bounds : display.workArea;
-  const k = display.scaleFactor;
-  const chat = settings.style === 36 && player.lines.length > 0;
-  let { x, width } = area;
-  let height;
-  if (big) height = area.height;
-  else if (chat) {
-    width = Math.min(area.width, Math.round(core.clamp(settings.size * 17, 460, 1320) / k));
-    x += Math.round(((area.width - width) * settings.align) / 2);
-    height = Math.min(area.height, Math.round((settings.size * 8) / k));
-  } else height = Math.round((settings.size * 9) / 2 / k);
-  const y = big ? area.y : [area.y, area.y + Math.round((area.height - height) / 2), area.y + area.height - height][settings.place];
-  const next = { x, y, width, height };
+  if (!overlay || overlay.isDestroyed()) return;
+  const display = core.chooseDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), settings.displayId);
+  const big = core.isBigScreen({ settings, lines: player.lines, song: player.song, captionOnly: player.captionOnly });
+  const next = core.overlayBounds(display, settings, big, player.lines.length > 0);
   const now = overlay.getBounds();
   if (Object.keys(next).some((key) => next[key] !== now[key])) {
     // Windows will not shrink a non-resizable window.
@@ -187,6 +188,7 @@ function showMenu() {
     menu.show();
     placeOverlay();
     menu.focus();
+    syncMeter();
     return;
   }
   menu = new BrowserWindow({
@@ -200,11 +202,13 @@ function showMenu() {
   menu.setMenu(null);
   menu.webContents.on('console-message', (e) => trace(`menu console: ${e.message}`));
   menu.loadFile(page('menu.html'));
-  menu.once('ready-to-show', () => { menu.show(); placeOverlay(); broadcast(); });
+  menu.once('ready-to-show', () => { menu.show(); placeOverlay(); broadcast(); syncMeter(); });
   menu.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   menu.webContents.on('will-navigate', (e) => e.preventDefault());
   // Closing only destroys the window; Glowline stays next to the clock.
-  menu.on('closed', () => { menu = null; });
+  menu.on('minimize', syncMeter);
+  menu.on('restore', syncMeter);
+  menu.on('closed', () => { menu = null; syncMeter(); });
 }
 
 let restoreBounds = null;
@@ -225,14 +229,16 @@ function trayMenu() {
     { label: hidden ? (en ? 'Show lyrics' : 'Felirat megjelenítése') : (en ? 'Hide lyrics' : 'Felirat elrejtése'), click: toggleHidden },
     { label: en ? 'Big screen' : 'Nagy képernyő', type: 'checkbox', checked: settings.big, click: () => change({ big: !settings.big }) },
     { label: en ? 'Next favorite' : 'Következő kedvenc', click: nextFavorite },
-    { label: en ? 'Messages' : 'Üzenetek', click: () => change({ style: 36 }) },
+    { label: en ? 'Messages' : 'Üzenetek', click: () => change({ style: 36, big: false }) },
     { type: 'separator' },
     { label: en ? 'Quit' : 'Kilépés', click: () => app.quit() },
   ]));
 }
 function nextFavorite() {
-  const ids = core.gallery(4, settings.favorites);
-  if (ids.length) change({ style: ids.find((i) => i > settings.style) ?? ids[0] });
+  const ids = settings.big ? BIG_STYLES.filter(i => settings.bigFavorites & (1 << i)) : core.gallery(4, settings.favorites);
+  const current = settings.big ? settings.bigStyle : settings.style;
+  const next = ids.find(i => i > current) ?? ids[0];
+  if (next !== undefined) change(settings.big ? { bigStyle: next } : { style: next });
 }
 function toggleHidden() {
   hidden = !hidden;
@@ -305,7 +311,11 @@ ipcMain.on('profile', () => {
   const id = player.song.portrait?.id;
   if (id) shell.openExternal(`https://open.spotify.com/artist/${id}`);
 });
-ipcMain.handle('lrc', (_e, text) => typeof text === 'string' && text.length < 2_000_000 && player.loadLocal(text));
+ipcMain.handle('lrc', (event, text, trackKey) => {
+  const song = player.song;
+  return event.sender === menu?.webContents && typeof text === 'string' && text.length < 2_000_000 &&
+    trackKey === JSON.stringify([song.title, song.artist, song.album, song.apple]) && player.loadLocal(text);
+});
 
 /** Smoke test: reports what the settings window rendered and saves a screenshot of it. */
 // Exercise the packaged React overlay with local fixtures, never the user's player.
@@ -376,6 +386,37 @@ async function inspectBigScreen() {
       throw Error('Screen check failed: ' + label + ' ' + details);
     }
   }
+  // Metadata-only tracks use real album art and never fabricate a lyric.
+  const artwork = { ...sample, lines: [], kind: 'none', position: 5000,
+    settings: { ...core.DEFAULTS, big: true, coverOnly: true },
+    song: {...sample.song, title: 'No lyrics fixture', artist: 'Glowline'} };
+  page.send('state', artwork);
+  await expectView(page, `() => {
+    const view = document.querySelector('.artwork-only');
+    return view?.querySelector('h1')?.textContent === 'No lyrics fixture' &&
+      view.querySelector('.artwork-sleeve img') && view.querySelector('.artwork-status').textContent.includes('No timed lyrics') &&
+      view.querySelector('.artwork-rail > div').style.transform === 'scaleX(0.5)' && document.querySelector('#c').hidden;
+  }`, 'artwork when no lyrics');
+  preview.send('state', artwork);
+  await expectView(preview, "() => !!document.querySelector('.album-toggle') && !!document.querySelector('#hero .lineBox')", 'album preview choice');
+  await preview.executeJavaScript("document.querySelector('.album-toggle').click(); true");
+  await expectView(preview, "() => document.querySelector('#hero .artwork-only h1')?.textContent === 'No lyrics fixture'", 'album preview');
+  await preview.executeJavaScript("document.querySelector('.album-toggle').click(); true");
+  await expectView(preview, "() => !!document.querySelector('#hero .lineBox') && !document.querySelector('#hero .artwork-only')", 'style preview restored');
+  page.send('state', {...artwork, settings: {...artwork.settings, coverOnly: false}});
+  await expectView(page, "() => !document.querySelector('.artwork-only') && !document.querySelector('#c').hidden", 'artwork fallback disabled');
+  const displays = [
+    {id: 20, label: 'Main', width: 1920, height: 1080, primary: true},
+    {id: -20, label: 'Second', width: 1200, height: 900, primary: false}
+  ];
+  preview.send('state', {...sample, displays, settings: {...core.DEFAULTS, displayId: -20}});
+  await expectView(preview, `() => {
+    const selector = document.querySelector('#display-target');
+    return selector?.value === '-20' && selector.options.length === 3 && selector.selectedOptions[0].text.includes('1200×900');
+  }`, 'secondary display');
+  preview.send('state', {...sample, displays: displays.slice(0,1), settings: {...core.DEFAULTS, displayId: -20, english: false}});
+  await expectView(preview, `() => document.querySelector('#display-target')?.selectedOptions[0]?.text.includes('Leválasztva')`, 'display disconnect');
+  trace('artwork fallback and monitor selector verified');
   const library = { ...sample, settings: { ...core.DEFAULTS, big: true, bigStyle: 10,
     bigFavorites: 1 << 10, english: false, background: true } };
   preview.send('state', library);
@@ -743,9 +784,9 @@ app.whenReady().then(() => {
   globalShortcut.register('Control+Alt+Shift+H', toggleHidden);
   globalShortcut.register('Control+Alt+Shift+F', () => change({ big: !settings.big }));
   globalShortcut.register('Control+Alt+Shift+Q', () => app.quit());
-  for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, placeOverlay);
-  // Messages mode uses a different window shape once lyrics arrive.
-  setInterval(placeOverlay, 500);
+  for (const event of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(event, () => { placeOverlay(); broadcast(); });
+  // Fallback for changes in native bounds (e.g. moving the taskbar).
+  setInterval(placeOverlay, 1000);
   if (!process.argv.includes('--smoke-test')) {
     if (process.platform === 'win32') keepRunning('media.ps1', (line) => player.update(line));
     else player.update('none');

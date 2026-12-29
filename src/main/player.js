@@ -1,5 +1,5 @@
 // Turns the media helper's output into the current song, timed lyrics and a smooth clock.
-const { parseLrc, bestMatch, syncClock } = require('../shared/core');
+const { parseLrc, bestMatch, playbackPosition, clockAnchor, artSide } = require('../shared/core');
 
 const b64 = (s) => Buffer.from(s || '', 'base64').toString('utf8');
 
@@ -47,8 +47,7 @@ class Player {
 
   /** The song position right now (without the user's timing shift). */
   now(at = Date.now()) {
-    const since = this.playing ? at - this.updatedAt : 0;
-    return this.position + since + Math.trunc((this.correction * Math.min(since, 1000)) / 1000);
+    return playbackPosition(this, at);
   }
 
   remember(track, duration, lines, local) {
@@ -78,8 +77,9 @@ class Player {
     if (f[0] !== 'ok' || f.length < 7 || !f[4]) return this.idle(f);
     this.missing = 0;
     const playing = f[1] === '1';
-    const reported = Number(f[2]) || 0;
-    const duration = Math.max(0, Number(f[3]) || 0);
+    const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
+    const reported = Math.max(0, number(f[2]));
+    const duration = Math.max(0, number(f[3]));
     const [title, artist, album] = [b64(f[4]), b64(f[5]), b64(f[6])];
     const apple = f[7] === 'apple';
     const s = this.song;
@@ -91,27 +91,28 @@ class Player {
     const playbackRate = rate >= .25 && rate <= 4 ? rate : 1;
     const age = stamp - Number(f[9]);
     const measured = reported + (playing && age > 0 && age < 2000 ? age * playbackRate : 0);
-    // Keep tiny Windows jitter from moving the highlight backwards, but
-    // catch up to real forward corrections without the overlay's long ramp.
-    const expected = (this.screenPosition ?? this.position) + Math.max(0, stamp - this.updatedAt) * this.playbackRate;
-    this.screenPosition = !changed && playing && this.playing && measured < expected && expected - measured < 65
-      ? expected - Math.min(8, expected - measured) : measured;
+    const { position, correction } = clockAnchor(this, measured, stamp,
+      playing && this.playing && !changed, playbackRate, duration);
+    const stablePause = !changed && !playing && !this.playing &&
+      this.position === position && this.duration === duration && this.playbackRate === playbackRate;
+    this.screenPosition = position;
     this.playbackRate = playbackRate;
-    const [position, correction] = syncClock(this.now(), reported, playing && this.playing && !changed);
     if (changed) this.menuArt = null;
     if (changed) this.song = { title, artist, album, apple, cover: null, portrait: null };
     Object.assign(this, { captionOnly: false, position, correction, playing, duration, updatedAt: stamp, shift });
     if (title && changed) this.start(title, artist, track, duration);
-    this.onChange();
+    if (!stablePause) this.onChange();
   }
 
   idle(f) {
     // Ignore brief metadata dropouts, but clear a stopped session.
     if (++this.missing <= 4 && this.track && f[0] !== 'fail') return;
+    if (!this.song.title && (this.status === 'idle' && f[0] === 'none' || this.status === 'fail' && f[0] === 'fail')) return;
     this.generation++;
     if (f[0] === 'window' && f.length === 3 && f[1]) {
       const [title, artist] = [b64(f[1]), b64(f[2])];
       const same = this.captionOnly && this.song.title === title && this.song.artist === artist;
+      if (same) return;
       const keep = same ? this.song : null;
       this.clear('caption');
       this.captionOnly = true;
@@ -125,7 +126,7 @@ class Player {
   art(f) {
     const [title, artist, album] = [b64(f[0]), b64(f[1]), b64(f[2])];
     const s = this.song;
-    if ((f.length !== 5 && f.length !== 6) || f[4].length !== 349528 || s.title !== title || s.artist !== artist || s.album !== album
+    if ((f.length !== 5 && f.length !== 6) || artSide(f[4]) !== 256 || s.title !== title || s.artist !== artist || s.album !== album
       || s.apple !== (f[3] === 'apple')) return;
     s.cover = f[4];
     const png = f[5];

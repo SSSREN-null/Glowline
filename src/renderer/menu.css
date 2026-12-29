@@ -197,3 +197,9 @@ button:focus-visible,select:focus-visible,input:focus-visible,.card:focus-visibl
   #root * { scroll-behavior:auto!important }
   #panel input[type=checkbox]::before,#hero .step,.screen-choices button,.screen-choices i { transition:none }
 }
+
+#panel .display-choice { margin-top:12px }
+#panel .display-choice label { color:var(--dim); min-height:0; margin-bottom:6px }
+
+.preview-head .album-toggle { margin-left:0; color:#d5c6ff; border-color:#ae87ff38 }
+.preview-head .album-toggle[aria-pressed=true] { background:#39295e; border-color:#bb97ff57 }

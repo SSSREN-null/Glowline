@@ -7,11 +7,11 @@ const COLORS = [
 const DEFAULTS = {
   english: true, favorites: 0n, motion: 1, themed: false, align: 1, style: 0, color: 4, place: 2, size: 56,
   shift: 0, showNext: true, beat: true, eco: false, font: 0, background: false, weight: 700, opacity: 100,
-  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0, bigFavorites: 0,
+  custom: 0xa855f7, icon: 2, big: false, bigStyle: 0, bigFavorites: 0, displayId: 0, coverOnly: true,
 };
 // Same order as the v25 settings.txt, so old preferences load unchanged.
 const ORDER = ['style', 'color', 'place', 'size', 'shift', 'showNext', 'font', 'background', 'weight', 'opacity',
-  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle', 'bigFavorites'];
+  'custom', 'icon', 'beat', 'eco', 'english', 'favorites', 'motion', 'themed', 'align', 'big', 'bigStyle', 'bigFavorites', 'displayId', 'coverOnly'];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function parseSettings(text) {
@@ -31,6 +31,7 @@ function parseSettings(text) {
   s.font = clamp(s.font, 0, 15);
   s.weight = clamp(Math.round(s.weight / 100) * 100, 400, 900);
   s.bigFavorites &= (1 << 21) - 1;
+  if (!Number.isSafeInteger(s.displayId)) s.displayId = 0;
   s.opacity = clamp(s.opacity, 20, 100);
   s.custom &= 0xffffff;
   s.icon = clamp(s.icon, 0, 5);
@@ -339,9 +340,61 @@ function screenCue(lines, now, end, chat, playing) {
   return { line, word, wordMs, typing: dots <= now, delay: Math.max(1, wake - now) };
 }
 
+// One clock for the menu, both overlays and the main process. Reconcile
+// small backward sample corrections gradually; real seeks still jump.
 function playbackPosition(state, at) {
   const dt = state.playing ? Math.max(0, at - state.updatedAt) : 0;
-  return Math.max(0, (state.screenPosition ?? state.position) + dt * (state.playbackRate ?? 1));
+  const rate = state.playbackRate ?? 1;
+  const adjustment = (state.correction ?? 0) * Math.min(dt / 1000, 1);
+  const position = Math.max(0, (state.screenPosition ?? state.position) + dt * rate + adjustment);
+  return state.duration > 0 ? Math.min(position, state.duration) : position;
+}
+
+function clockAnchor(state, measured, at, continuous, rate, duration) {
+  const next = clamp(measured, 0, duration > 0 ? duration : Infinity);
+  const expected = playbackPosition(state, at);
+  const back = expected - next;
+  if (continuous && state.playbackRate === rate && back > 0 && back <= 150)
+    return { position: Math.min(expected, duration > 0 ? duration : Infinity),
+      correction: -Math.min(back, rate * 500) };
+  return { position: next, correction: 0 };
+}
+
+// Windowed karaoke uses the same onset table as the full-screen styles.
+function cueProgress(lines, line, now, end) {
+  if (line < 0 || !lines[line]) return [];
+  const cue = lines[line], stop = cueEnd(lines, line, end);
+  const offsets = screenOffsets(lines, line, end);
+  return offsets.map((offset, i) => {
+    const until = offsets[i + 1] ?? Math.min(stop - cue.ms, offset + 900);
+    return clamp((now - cue.ms - offset) / Math.max(1, until - offset), 0, 1);
+  });
+}
+
+function isBigScreen(state) {
+  return Boolean(state.settings.big && (state.lines.length ||
+    (state.settings.coverOnly && state.song?.title && !state.captionOnly)));
+}
+
+// Electron display IDs are stable while connected, including signed IDs.
+function chooseDisplay(displays, primary, id) {
+  return id === 0 ? primary : displays.find(display => display.id === id) || primary;
+}
+
+function overlayBounds(display, settings, big, hasLyrics) {
+  const area = big ? display.bounds : display.workArea;
+  const k = display.scaleFactor || 1;
+  let { x, width } = area;
+  let height;
+  if (big) height = area.height;
+  else if (settings.style === 36 && hasLyrics) {
+    width = Math.min(width, Math.round(clamp(settings.size * 17, 460, 1320) / k));
+    x += Math.round((area.width - width) * settings.align / 2);
+    height = Math.round(settings.size * 8 / k);
+  } else height = Math.round(settings.size * 9 / 2 / k);
+  height = clamp(height, 1, area.height);
+  const y = big ? area.y : area.y + Math.round((area.height - height) * settings.place / 2);
+  return { x, y, width, height };
 }
 
 function styleMatches(query, labels) {
@@ -350,7 +403,7 @@ function styleMatches(query, labels) {
   return fold(query).trim().split(/\s+/).every(term => haystack.includes(term));
 }
 
-const api = { playbackPosition, styleMatches, albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
+const api = { playbackPosition, clockAnchor, cueProgress, isBigScreen, chooseDisplay, overlayBounds, styleMatches, albumPalette, screenCue, cueEnd, phrasePages, bubblePage, bubbleTyping, fastCue, artSide, COLORS, DEFAULTS, clamp, parseSettings, serializeSettings, accent, parseLrc, bestMatch,
   wordProgress, lyricAt, syncClock, displacement, gallery };
 if (typeof module !== 'undefined') module.exports = api; else g.CORE = api;
 })(globalThis);

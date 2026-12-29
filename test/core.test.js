@@ -257,7 +257,7 @@ test('saved screen favorites and all six weights survive reopening without affec
     const source = { ...core.DEFAULTS, weight, favorites: 1n << 36n, bigFavorites: (1 << 20) | 1 };
     const saved = core.serializeSettings(source);
     assert.deepStrictEqual(core.parseSettings(saved), source);
-    assert.equal(core.parseSettings(saved.split(' ').slice(0, -1).join(' ')).bigFavorites, 0);
+    assert.equal(core.parseSettings(saved.split(' ').slice(0, -3).join(' ')).bigFavorites, 0);
   }
 });
 test('bilingual gallery search handles accents and multiple terms', () => {
@@ -272,4 +272,85 @@ test('preview and player share rate, pause and seek behavior', () => {
   assert.equal(core.playbackPosition(media, 999), 300);
   assert.equal(core.playbackPosition({ ...media, playing: false }, 2500), 300);
   assert.equal(core.playbackPosition({ ...media, screenPosition: 0 }, 1000), 0);
+});
+
+test('small playback jitter is reconciled monotonically, while seeks and rate changes snap', () => {
+  const state = { position: 1000, screenPosition: 1000, duration: 3000, playbackRate: 1.5, playing: true, updatedAt: 1000, correction: 0 };
+  const anchor = core.clockAnchor(state, 1510, 1400, true, 1.5, 3000);
+  assert.deepStrictEqual(anchor, { position: 1600, correction: -90 });
+  const corrected = { ...state, ...anchor, screenPosition: anchor.position, updatedAt: 1400 };
+  assert.equal(core.playbackPosition(corrected, 1400), 1600);
+  assert.equal(core.playbackPosition(corrected, 1600), 1882);
+  assert.equal(core.playbackPosition(corrected, 5000), 3000);
+  assert.deepStrictEqual(core.clockAnchor(state, 400, 1400, true, 1.5, 3000), { position: 400, correction: 0 });
+  assert.deepStrictEqual(core.clockAnchor(state, 1510, 1400, false, 1.5, 3000), { position: 1510, correction: 0 });
+  assert.deepStrictEqual(core.clockAnchor(state, 1510, 1400, true, 1, 3000), { position: 1510, correction: 0 });
+  assert.deepStrictEqual(core.clockAnchor(state, 3500, 1400, true, 1.5, 3000), { position: 3000, correction: 0 });
+});
+
+test('windowed progress follows the exact same word onsets as big screen', () => {
+  const lines = core.parseLrc('[00:01.00]red <00:01.12>green <00:01.89>blue\n[00:03.00]final');
+  assert.deepStrictEqual(core.cueProgress(lines, 0, 1000, 3500), [0,0,0]);
+  assert.deepStrictEqual(core.cueProgress(lines, 0, 1060, 3500), [.5,0,0]);
+  assert.deepStrictEqual(core.cueProgress(lines, 0, 1120, 3500), [1,0,0]);
+  assert.deepStrictEqual(core.cueProgress(lines, 0, 1890, 3500), [1,1,0]);
+  assert.deepStrictEqual(core.cueProgress(lines, 1, 3250, 3500), [.5]);
+  for (let now = 1000; now < 3000; now += 11) {
+    const at = core.screenCue(lines, now, 3500, false, true);
+    const progress = core.cueProgress(lines, at.line, now, 3500);
+    const word = progress.findIndex(p => p < 1);
+    assert.equal(at.word, word < 0 ? progress.length - 1 : word);
+  }
+  assert.deepStrictEqual(core.cueProgress(lines, -1, 50, 3500), []);
+});
+
+test('display preferences survive old settings and a monitor disconnect', () => {
+  const primary = { id: 8, scaleFactor: 1, bounds: {x: 0, y: 0, width: 1920, height: 1080}, workArea: {x: 0, y: 0, width: 1920, height: 1040} };
+  const secondary = { id: -20, scaleFactor: 1.5, bounds: {x: -1200, y: -100, width: 1200, height: 900}, workArea: {x: -1200, y: -100, width: 1200, height: 870} };
+  const settings = { ...core.DEFAULTS, displayId: secondary.id, big: true, coverOnly: false };
+  assert.deepStrictEqual(core.parseSettings(core.serializeSettings(settings)), settings);
+  const old = core.parseSettings(core.serializeSettings(settings).split(' ').slice(0, -2).join(' '));
+  assert.equal(old.displayId, 0);
+  assert.equal(old.coverOnly, true);
+  assert.equal(core.chooseDisplay([primary, secondary], primary, 0), primary);
+  assert.equal(core.chooseDisplay([primary, secondary], primary, secondary.id), secondary);
+  assert.equal(core.chooseDisplay([primary], primary, secondary.id), primary);
+  assert.deepStrictEqual(core.overlayBounds(secondary, settings, true, true), secondary.bounds);
+  assert.deepStrictEqual(core.overlayBounds(secondary, {...settings, place: 2, size: 60}, false, true), {x: -1200, y: 590, width: 1200, height: 180});
+  const bubble = core.overlayBounds(secondary, {...settings, style: 36, align: 2, place: 0, size: 120}, false, true);
+  assert.equal(bubble.x + bubble.width, 0);
+  assert.equal(bubble.y, -100);
+  assert.ok(bubble.height <= secondary.workArea.height);
+});
+
+test('artwork fallback respects mode, captions, and the user toggle', () => {
+  const state = { settings: {...core.DEFAULTS, big: true}, lines: [], song: {title: ''}, captionOnly: false };
+  assert.equal(core.isBigScreen(state), false);
+  state.song.title = 'Local fixture';
+  assert.equal(core.isBigScreen(state), true);
+  state.captionOnly = true;
+  assert.equal(core.isBigScreen(state), false);
+  state.captionOnly = false;
+  state.settings.coverOnly = false;
+  assert.equal(core.isBigScreen(state), false);
+  state.lines = [{ms: 0, text: 'test'}];
+  assert.equal(core.isBigScreen(state), true);
+  state.settings.big = false;
+  assert.equal(core.isBigScreen(state), false);
+});
+
+test('unchanged paused helper reports do not repeatedly notify the renderers', async () => {
+  let changes = 0;
+  const p = new Player({onChange() { changes++; }, getShift: () => 0, fetcher: async () => []});
+  const paused = 'ok|0|1200|6000|QQ==|Qg==|Qw==|spotify|1000';
+  p.update(paused);
+  await new Promise(resolve => setImmediate(resolve));
+  const settled = changes;
+  p.update(paused);
+  p.update(paused);
+  assert.equal(changes, settled);
+  assert.equal(p.now(Date.now() + 3000), 1200);
+  p.update(paused.replace('|1200|', '|200|'));
+  assert.equal(changes, settled + 1);
+  assert.equal(p.now(Date.now() + 3000), 200);
 });
