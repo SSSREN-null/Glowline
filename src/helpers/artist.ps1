@@ -40,16 +40,16 @@ function Portrait($id) {
     $mem=$res.RawContentStream
     $mem.Position=0
     $image=[Drawing.Image]::FromStream($mem)
-    $bmp=[Drawing.Bitmap]::new(96,96)
+    $bmp=[Drawing.Bitmap]::new(256,256)
     $g=[Drawing.Graphics]::FromImage($bmp)
     $g.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $scale=96.0/[Math]::Max($image.Width,$image.Height)
+    $scale=256.0/[Math]::Max($image.Width,$image.Height)
     $w=[int]($scale*$image.Width); $h=[int]($scale*$image.Height)
-    $g.DrawImage($image,[int]((96-$w)/2),[int]((96-$h)/2),$w,$h)
+    $g.DrawImage($image,[int]((256-$w)/2),[int]((256-$h)/2),$w,$h)
     $g.Dispose()
-    $lock=$bmp.LockBits([Drawing.Rectangle]::new(0,0,96,96),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $rgba=New-Object byte[] 36864
-    [Runtime.InteropServices.Marshal]::Copy($lock.Scan0,$rgba,0,36864)
+    $lock=$bmp.LockBits([Drawing.Rectangle]::new(0,0,256,256),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $rgba=New-Object byte[] 262144
+    [Runtime.InteropServices.Marshal]::Copy($lock.Scan0,$rgba,0,262144)
     $bmp.UnlockBits($lock)
     $bmp.Dispose();$image.Dispose();$mem.Dispose()
     [Console]::Out.WriteLine($id+'|'+[Convert]::ToBase64String($rgba))

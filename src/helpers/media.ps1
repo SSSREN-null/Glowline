@@ -42,18 +42,39 @@ function Read-Cover($thumb) {
         if ($memory.Length -le 0 -or $memory.Length -gt 5242880) {return}
         $memory.Position=0
         $image=[Drawing.Image]::FromStream($memory)
+        # Keep the regular overlay bitmap small. Send one lossless high-resolution image
+        # only once per track, and only when Windows provides extra detail.
+        $side=[Math]::Min(1024,[Math]::Min($image.Width,$image.Height))
+        $x=[int](($image.Width-[Math]::Min($image.Width,$image.Height))/2)
+        $y=[int](($image.Height-[Math]::Min($image.Width,$image.Height))/2)
+        $edge=[Math]::Min($image.Width,$image.Height)
         $bmp=[Drawing.Bitmap]::new(256,256)
         $g=[Drawing.Graphics]::FromImage($bmp)
         $g.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-        $g.DrawImage($image,0,0,256,256)
+        $g.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $g.DrawImage($image,[Drawing.Rectangle]::new(0,0,256,256),$x,$y,$edge,$edge,[Drawing.GraphicsUnit]::Pixel)
         $g.Dispose()
         $lock=$bmp.LockBits([Drawing.Rectangle]::new(0,0,256,256),[Drawing.Imaging.ImageLockMode]::ReadOnly,[Drawing.Imaging.PixelFormat]::Format32bppArgb)
         $rgba=New-Object byte[] 262144
         [Runtime.InteropServices.Marshal]::Copy($lock.Scan0,$rgba,0,262144)
         $bmp.UnlockBits($lock)
-        [Convert]::ToBase64String($rgba)
+        $result=[Convert]::ToBase64String($rgba)
+        if ($side -gt 256) {
+            try {
+                $large=[Drawing.Bitmap]::new($side,$side)
+                $draw=[Drawing.Graphics]::FromImage($large)
+                $draw.InterpolationMode=[Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $draw.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                $draw.DrawImage($image,[Drawing.Rectangle]::new(0,0,$side,$side),$x,$y,$edge,$edge,[Drawing.GraphicsUnit]::Pixel)
+                $draw.Dispose()
+                $png=[System.IO.MemoryStream]::new()
+                $large.Save($png,[Drawing.Imaging.ImageFormat]::Png)
+                $result+='|'+[Convert]::ToBase64String($png.ToArray())
+            } catch { } # The overlay bitmap remains a usable fallback.
+        }
+        $result
     } catch {return} finally {
-        foreach ($o in @($g,$bmp,$image,$memory,$net,$stream)) {if ($o) {try {$o.Dispose()} catch {}}}
+        foreach ($o in @($draw,$large,$png,$g,$bmp,$image,$memory,$net,$stream)) {if ($o) {try {$o.Dispose()} catch {}}}
     }
 }
 $coverKey=''
@@ -65,7 +86,13 @@ while ($true) {
         if (-not $s) {
             $coverKey=''; Send-WindowTitle
         } else {
-            $playing = [string]$s.GetPlaybackInfo().PlaybackStatus -eq 'Playing'
+            $info = $s.GetPlaybackInfo()
+            $playing = [string]$info.PlaybackStatus -eq 'Playing'
+            $rate=1.0
+            try {
+                $reportedRate=[double]$info.PlaybackRate
+                if ($reportedRate -ge 0.25 -and $reportedRate -le 4) { $rate=$reportedRate }
+            } catch { }
             $source = if ($s.SourceAppUserModelId -match 'Spotify') {'spotify'} else {'apple'}
             $props = Await ($s.TryGetMediaPropertiesAsync()) $propsType
             $artist = [string]$props.Artist
@@ -78,11 +105,12 @@ while ($true) {
                 $duration=[long]$line.EndTime.TotalMilliseconds
                 $pos=$line.Position.TotalMilliseconds
                 $age=([DateTimeOffset]::Now-$line.LastUpdatedTime).TotalMilliseconds
-                if ($playing -and $age -gt 0 -and $age -lt 86400000) { $pos+=$age }
+                if ($playing -and $age -gt 0 -and $age -lt 86400000) { $pos+=$age*$rate }
                 if ($duration -gt 0) { $pos=[Math]::Min([double]$pos,[double]$duration) }
             } catch {}
+            $stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             $key=('{0}|{1}|{2}|{3}' -f (B64 $props.Title),(B64 $artist),(B64 $props.AlbumTitle),$source)
-            Out-Line ('ok|{0}|{1}|{2}|{3}' -f [int]$playing,[long]$pos,$duration,$key)
+            Out-Line ('ok|{0}|{1}|{2}|{3}|{4}|{5}' -f [int]$playing,[long]$pos,$duration,$key,[int]($rate*1000),$stamp)
             if ($coverKey -ne $key) {$coverKey=$key;$tries=0}
             if ($tries -lt 3) {
                 $tries++

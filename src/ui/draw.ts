@@ -8,7 +8,9 @@ export const demo = (english: boolean): Line[] => (english
   : ['Az utcai lámpák alatt', 'Kékben ébred a város', 'Elgurul az utolsó vonat', 'Árnyék fut a folyón', 'Hajnalodik az utcán'])
   .map((text, i) => ({ ms: i * 2200, text }));
 
-export const position = (s: GlowState) => s.position + (s.playing ? Date.now() - s.updatedAt : 0);
+export const position = (s: GlowState) => CORE.playbackPosition(s, Date.now());
+let peak = 0, lastSample = 0;
+glow.onLevel(value => { peak = value; lastSample = performance.now(); });
 
 function backdrop(ctx: CanvasRenderingContext2D, w: number, h: number, style: number) {
   const g = ctx.createLinearGradient(0, 0, w, h);
@@ -38,9 +40,10 @@ export function drawPreview(canvas: HTMLCanvasElement, scene: any, state: GlowSt
     lines: live ? state.lines : demo(s.english),
     track: live ? state.track : 'Glowline  /  Midnight',
     status: state.status,
+    duration: live ? state.duration : 11000,
     now: live ? position(state) - s.shift : (at - born) % 11000,
     playing: live ? state.playing : true,
-    level: 0
+    level: live && state.playing && s.beat && at - lastSample < 450 ? peak : 0
   });
   const ctx = canvas.getContext('2d')!;
   backdrop(ctx, w, h, s.style);
@@ -83,16 +86,21 @@ export function drawCard(canvas: HTMLCanvasElement, i: number, cache: CardCache,
 
 type Painter = (at: number) => void;
 const painters = new Set<Painter>();
-let last = 0;
+let last = 0, frame = 0;
 function loop(at: number) {
-  requestAnimationFrame(loop);
-  if (at - last < 33) return;
-  last = at;
-  for (const paint of painters) paint(at);
+  frame = 0;
+  if (at - last >= 33) {
+    last = at;
+    for (const paint of painters) paint(at);
+  }
+  if (painters.size && !frame) frame = requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
 /** Runs `paint` about 30 times a second until the returned function is called. */
 export const animate = (paint: Painter) => {
   painters.add(paint);
-  return () => void painters.delete(paint);
+  if (!frame) frame = requestAnimationFrame(loop);
+  return () => {
+    painters.delete(paint);
+    if (!painters.size && frame) { cancelAnimationFrame(frame); frame = 0; }
+  };
 };

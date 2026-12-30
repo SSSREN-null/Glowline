@@ -53,7 +53,7 @@ class Scene {
     }
     if (song && s.style === 36) {
       this.chat.render(ctx, width, height, s, faces, input.now, fade,
-        g.CHAT.snapshot(input.track, input.lines, s.showNext, input.now));
+        g.CHAT.snapshot(input.track, input.lines, s.showNext, input.now, input.duration > 0 ? input.duration - s.shift : 0));
       return;
     }
     const size = song ? s.size : Math.floor((s.size * 3) / 5);
@@ -74,12 +74,14 @@ class Scene {
     let end = 0;
     let before = 0;
     let after = 0;
+    let index = -1;
     if (song) {
       const i = upper(input.lines, input.now);
-      const line = input.lines[i - 1];
+      index = i - 1;
+      const line = input.lines[index];
       current = line?.text || '♪';
       start = line ? line.ms : 0;
-      end = input.lines[i] ? input.lines[i].ms : start + 5000;
+      end = line ? g.CORE.cueEnd(input.lines, index, input.duration > 0 ? input.duration - s.shift : 0) : input.lines[i]?.ms ?? start + 5000;
       const previous = input.lines[i - 2];
       prev = previous?.text || '';
       next = input.lines[i]?.text || '';
@@ -125,7 +127,7 @@ class Scene {
     if (start === null) {
       for (const w of current_.words) draw(ctx, w, current_.size, base, WHITE);
     } else {
-      const progress = wordProgress(current, start, end, input.now);
+      const progress = index < 0 ? [1] : g.CORE.cueProgress(input.lines, index, input.now, input.duration > 0 ? input.duration - s.shift : 0);
       const done = progress.filter((p) => p >= 1).length;
       if (s.style === 5) {
         const words = current.split(/\s+/).filter(Boolean);
