@@ -26,6 +26,8 @@ jobs:
           $exe.DirectoryName >> $env:GITHUB_PATH
           if ($std) { "BLOOD_STD_STORE=$($std.FullName)" >> $env:GITHUB_ENV }
           Copy-Item native/glowline.blood sdk/pkg/ui/examples/
+          $manifest = 'sdk/pkg/ui/examples/package.blood'
+          (Get-Content $manifest -Raw).Replace('    caps: []','    caps: [.Fs]') | Set-Content $manifest -Encoding utf8NoBOM
       - name: Build and test
         working-directory: sdk
         run: |
