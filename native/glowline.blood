@@ -2,6 +2,7 @@ namespace ui.glowline
 
 @derive(Copy, Eq) enum Msg { Connect, Tick, Language, Full, Earlier, Later, Reset }
 struct State {
+    pending: bool = false
     active: bool = false
     english: bool = false
     shift: u64 = 10000
@@ -20,14 +21,11 @@ fn shifted(at: u64, shift: u64) -> u64 {
 
 fn refresh(mut s: State) {
     let packet = provide { std.sys.SystemFs } { std.sys.Fs.read_text("session.txt") ?? "" }
-    let fields: Vec<str> = []
-    let part: str = ""
-    for ch in packet.chars() {
-        if ch == '\n' {
-            fields.push(move part)
-            part = ""
-        } else { part.push("$ch") }
-    }
+    let fields = std.text.split(packet, "\n")
+    apply_frame(mut s, fields)
+}
+
+fn apply_frame(mut s: State, fields: Vec<str>) {
     if fields.len() < 4 { return }
     let at = std.num.parse_u64(fields[0]) ?? 0
     let duration = std.num.parse_u64(fields[1]) ?? 0
@@ -88,8 +86,8 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
-        .Connect => { s.active = !s.active; if s.active { cmds.send(.Tick) } }
-        .Tick => { if s.active { refresh(mut s); cmds.after(std.time.millis(100), .Tick) } }
+        .Connect => { s.active = !s.active; if s.active && !s.pending { s.pending = true; cmds.send(.Tick) } }
+        .Tick => { if s.active { refresh(mut s); cmds.after(std.time.millis(90), .Tick) } else { s.pending = false } }
         .Language => s.english = !s.english
         .Full => cmds.fullscreen()
         .Earlier => { if s.shift < 20000 { s.shift += 50 } }
@@ -103,6 +101,21 @@ test "shift clamps before the first cue" {
     assert shifted(20, 9950) == 0
     assert shifted(200, 10050) == 250
     assert shifted(200, 9950) == 150
+}
+
+test "live lyrics advance, rewind and clear on track change" {
+    let state = State {}
+    let data = std.text.split("1200\n3000\nA\nB\n0\nStart\n1200\nÉjfél\n", "\n")
+    apply_frame(mut state, data)
+    assert state.current == "Éjfél"
+    assert state.previous == "Start"
+    assert state.progress == 400
+    state.shift = 9950
+    apply_frame(mut state, data)
+    assert state.current == "Start"
+    assert state.upcoming == "Éjfél"
+    apply_frame(mut state, std.text.split("0\n5000\nC\nD\n", "\n"))
+    assert state.current == ""
 }
 
 pub fn main() -> u8 {
