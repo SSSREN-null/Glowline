@@ -1,0 +1,40 @@
+name: Blood Windows
+on:
+  push:
+    branches: [blood-native]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: anomalyco/blood
+          ref: c3b7430d145ebedb7248e0b92a86780d14c8c211
+          path: sdk
+          persist-credentials: false
+      - name: Verify and install Blood
+        run: |
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip' -OutFile blood.zip
+          if ((Get-FileHash blood.zip).Hash -ne '096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b') { throw 'Checksum mismatch' }
+          Expand-Archive blood.zip compiler
+          $exe = Get-ChildItem compiler -Recurse -Filter blood.exe | Select-Object -First 1
+          $std = Get-ChildItem compiler -Recurse -Directory -Filter std-store | Select-Object -First 1
+          $exe.DirectoryName >> $env:GITHUB_PATH
+          if ($std) { "BLOOD_STD_STORE=$($std.FullName)" >> $env:GITHUB_ENV }
+          Copy-Item native/glowline.blood sdk/pkg/ui/examples/
+      - name: Build and test
+        working-directory: sdk
+        run: |
+          blood --version
+          blood build ui.glowline.main -o ../native/Glowline.exe
+          if ($LASTEXITCODE) { exit 1 }
+          blood test pkg/ui/examples/glowline.blood
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Glowline-Blood-Windows
+          path: native/

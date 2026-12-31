@@ -1,0 +1,110 @@
+namespace ui.glowline
+
+@derive(Copy, Eq) enum Msg { Connect, Tick, Language, Full, Earlier, Later, Reset }
+struct State {
+    active: bool = false
+    english: bool = false
+    shift: u64 = 10000
+    title: str = ""
+    artist: str = ""
+    previous: str = ""
+    current: str = ""
+    upcoming: str = ""
+    progress: u64 = 0
+}
+
+fn shifted(at: u64, shift: u64) -> u64 {
+    if at + shift < 10000 { return 0 }
+    at + shift - 10000
+}
+
+fn refresh(mut s: State) {
+    let packet = provide { std.sys.SystemFs } { std.sys.Fs.read_text("session.txt") ?? "" }
+    let fields: Vec<str> = []
+    let part: str = ""
+    for ch in packet.chars() {
+        if ch == '\n' {
+            fields.push(move part)
+            part = ""
+        } else { part.push("$ch") }
+    }
+    if fields.len() < 4 { return }
+    let at = std.num.parse_u64(fields[0]) ?? 0
+    let duration = std.num.parse_u64(fields[1]) ?? 0
+    s.title = fields[2].clone()
+    s.artist = fields[3].clone()
+    s.progress = if duration > 0 { at * 1000 / duration } else { 0 }
+    let now = shifted(at, s.shift)
+    s.previous = ""
+    s.current = ""
+    s.upcoming = ""
+    let i: u64 = 4
+    while i + 1 < fields.len() {
+        let start = std.num.parse_u64(fields[i]) ?? 0
+        if start > now { s.upcoming = fields[i + 1].clone(); break }
+        s.previous = s.current.clone()
+        s.current = fields[i + 1].clone()
+        i += 2
+    }
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let t = ui.Theme.dark()
+    let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(30.0) })
+    let title = v.style(ui.Style { font: ui.Font.sized(21.0, ui.FACE_SEMIBOLD) })
+    let lyric = v.style(ui.Style { font: ui.Font.sized(36.0, ui.FACE_SEMIBOLD) })
+    let muted = v.style(ui.Style { color: .Some(t.muted) })
+    let card = v.style(ui.Style { bg: .Some(t.surface), radius: 18.0, pad: ui.Insets.all(24.0) })
+    v.col("root", ui.Box { h: .Fill, gap: 16.0, style: root }) { mut v =>
+        v.row("top", ui.Box { gap: 12.0, align: .Center }) { mut v =>
+            v.text("brand", "Glowline", title)
+            v.space()
+            v.button("lang", if s.english { "HU" } else { "EN" }, .Language)
+            v.button("full", if s.english { "Full screen" } else { "Teljes képernyő" }, .Full)
+        }
+        v.text("song", s.title, title)
+        v.text("artist", s.artist, muted)
+        v.col("lyrics", ui.Box { h: .Fill, gap: 16.0, style: card }) { mut v =>
+            v.space()
+            v.text("before", s.previous, muted)
+            if s.current == "" {
+                v.text("waiting", if s.english { "Waiting for lyrics…" } else { "Várakozás a dalszövegre…" }, title)
+            } else { v.text("line", s.current, lyric) }
+            v.text("next", s.upcoming, muted)
+            v.space()
+        }
+        let progress = v.spring("position", s.progress.to_f32() / 1000.0, motion.REFLOW)
+        ui.kit.progress_bar(mut v, "progress", progress, 0.0, .Dark)
+        v.row("controls", ui.Box { gap: 10.0, align: .Center }) { mut v =>
+            v.button("start", if s.active { if s.english { "Freeze" } else { "Kimerevítés" } } else { if s.english { "Follow" } else { "Követés" } }, .Connect)
+            v.space()
+            v.button("early", if s.english { "Earlier" } else { "Előbb" }, .Earlier)
+            let label = if s.shift > 10000 { "-${s.shift - 10000} ms" } else { "+${10000 - s.shift} ms" }
+            v.button("reset", label, .Reset)
+            v.button("late", if s.english { "Later" } else { "Később" }, .Later)
+        }
+    }
+}
+
+fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Connect => { s.active = !s.active; if s.active { cmds.send(.Tick) } }
+        .Tick => { if s.active { refresh(mut s); cmds.after(std.time.millis(100), .Tick) } }
+        .Language => s.english = !s.english
+        .Full => cmds.fullscreen()
+        .Earlier => { if s.shift < 20000 { s.shift += 50 } }
+        .Later => { if s.shift > 0 { s.shift -= 50 } }
+        .Reset => s.shift = 10000
+    }
+    move cmds
+}
+
+test "shift clamps before the first cue" {
+    assert shifted(20, 9950) == 0
+    assert shifted(200, 10050) == 250
+    assert shifted(200, 9950) == 150
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } { ui.run("Glowline", 900.0, 560.0, State {}, draw, on) }
+}
