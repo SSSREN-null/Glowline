@@ -19,8 +19,8 @@ fn shifted(at: u64, shift: u64) -> u64 {
     at + shift - 10000
 }
 
-fn refresh(mut s: State) {
-    let packet = provide { std.sys.SystemFs } { std.sys.Fs.read_text("session.txt") ?? "" }
+fn refresh(mut s: State) needs { std.sys.Fs } {
+    let packet = std.sys.Fs.read_text("session.txt") ?? ""
     let fields = std.text.split(packet, "\n")
     apply_frame(mut s, fields)
 }
@@ -87,7 +87,7 @@ fn draw(s: State, mut v: ui.View<Msg>) {
 fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     match msg {
         .Connect => { s.active = !s.active; if s.active && !s.pending { s.pending = true; cmds.send(.Tick) } }
-        .Tick => { if s.active { refresh(mut s); cmds.after(std.time.millis(90), .Tick) } else { s.pending = false } }
+        .Tick => { if s.active { cmds.after(std.time.millis(90), .Tick) } else { s.pending = false } }
         .Language => s.english = !s.english
         .Full => cmds.fullscreen()
         .Earlier => { if s.shift < 20000 { s.shift += 50 } }
@@ -118,6 +118,38 @@ test "live lyrics advance, rewind and clear on track change" {
     assert state.current == ""
 }
 
+// Pump Windows events directly so file access stays outside the pure UI callback.
+fn run_window() -> u8 needs { ui.WindowHost, std.sys.Fs } {
+    let win = ui.Window.open(900.0, 560.0, "Glowline", ui.tokens.Theme.Dark, ui.SurfaceMode.Standard {})
+    if !win.is_open() { return 2u8 }
+    defer win.close()
+    let state = State {}
+    let scene = ui.Scene.new<Msg>(900.0, 560.0)
+    let (driver, event) = ui.engine.RunDriver.begin(mut win, mut scene, 16u64)
+    let done = false
+    defer { if !done { driver.abort(mut scene) } }
+    loop {
+        match move event {
+            .Done => break
+            .Draw => {
+                draw(state, mut scene.draft)
+                let (next, action) = ui.engine.RunDriver.after_draw(move driver, mut win, mut scene, 16u64)
+                driver = move next
+                event = move action
+            }
+            .On { msg } => {
+                if msg is .Tick && state.active { refresh(mut state) }
+                let commands = ui.dispatch_prepare(mut scene)
+                let result = on(mut state, move msg, move commands)
+                ui.dispatch_enqueue(mut scene, move result)
+                event = driver.after_on(mut scene)
+            }
+        }
+    }
+    done = true
+    0u8
+}
+
 pub fn main() -> u8 {
-    provide { ui.WindowHost } { ui.run("Glowline", 900.0, 560.0, State {}, draw, on) }
+    provide { ui.WindowHost, std.sys.SystemFs } { run_window() }
 }
