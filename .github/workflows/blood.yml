@@ -46,6 +46,9 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($script.FullName,[ref]$null,[ref]$errors)
             if ($errors) { throw "$errors" }
           }
+      - name: Launch native demo
+        shell: powershell
+        run: ./native/start.ps1 -Smoke
       - uses: actions/upload-artifact@v4
         with:
           name: Glowline-Blood-Windows

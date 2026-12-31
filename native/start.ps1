@@ -1,4 +1,4 @@
-param([string]$Lyrics, [switch]$Demo)
+param([string]$Lyrics, [switch]$Demo, [switch]$Smoke)
 $ErrorActionPreference = 'Stop'
 $utf = [Text.UTF8Encoding]::new($false)
 $dir = Join-Path ([IO.Path]::GetTempPath()) ('Glowline-' + [guid]::NewGuid())
@@ -38,13 +38,27 @@ function Save-Frame($pos,$duration,$title,$artist,$cues) {
 }
 try {
     $app = Start-Process -FilePath (Join-Path $PSScriptRoot 'Glowline.exe') -WorkingDirectory $dir -PassThru
-    if ($Demo) {
+    if ($Demo -or $Smoke) {
         $cues = Read-Cues (Join-Path $PSScriptRoot 'demo.lrc')
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while (!$app.HasExited) {
             Save-Frame ($clock.ElapsedMilliseconds % 12000) 12000 'Glowline' 'Demo' $cues
+            if ($Smoke) {
+                $app.Refresh()
+                if ($clock.ElapsedMilliseconds -gt 15000) { throw 'Window startup timeout' }
+                if ($app.MainWindowHandle -ne 0 -and $app.Responding -and $clock.ElapsedMilliseconds -gt 3500) {
+                    $data = [IO.File]::ReadAllLines($file,$utf)
+                    if ([long]$data[0] -lt 1 -or $data[4] -ne '0' -or $data[6] -ne '2300' -or $data[8] -ne '4900') { throw 'Invalid demo timeline' }
+                    Write-Output "Native window responding, demo timestamp $($data[0])"
+                    $null = $app.CloseMainWindow()
+                    if (!$app.WaitForExit(5000)) { throw 'Window shutdown timeout' }
+                    if ($app.ExitCode -ne 0) { throw "Exit $($app.ExitCode)" }
+                    return
+                }
+            }
             Start-Sleep -Milliseconds 100
         }
+        if ($Smoke) { throw "Window closed early: $($app.ExitCode)" }
     } else {
         $script:trackId = ''
         $script:first = ''
@@ -72,6 +86,7 @@ try {
         . (Join-Path $PSScriptRoot 'media.ps1')
     }
 } finally {
+    if ($Smoke -and $app -and !$app.HasExited) { $app.Kill() }
     foreach ($p in @($file, "$file.tmp", "$file.old")) { if ([IO.File]::Exists($p)) { [IO.File]::Delete($p) } }
     [IO.Directory]::Delete($dir)
 }
